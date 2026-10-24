@@ -225,6 +225,16 @@ let cases: [TestCase] = [
         """
     ),
     TestCase(
+        name: "Facebook (real markup): Reels carousel header and its thumbnail row both collapsed",
+        url: "https://m.facebook.com/",
+        html: """
+        <div><div data-tracking-duration-id="24" id="header" style="height:516px"><span>\u{F08DD}</span><span dir="auto">Reels</span></div>
+        <div data-tracking-duration-id="34" id="row" style="height:456px; width:406px"><span>\u{F1F4D}</span><span>1&nbsp;млн</span><img></div>
+        <div data-tracking-duration-id="26" id="post" style="height:550px"><span>Free stuff in Prague</span><span>Ana</span></div></div>
+        """,
+        check: "(() => { const v = \(visible); return !v('#header') && !v('#row') && v('#post'); })()"
+    ),
+    TestCase(
         name: "YouTube: Shorts tab and shelf hidden, regular video kept",
         url: "https://m.youtube.com/",
         html: """

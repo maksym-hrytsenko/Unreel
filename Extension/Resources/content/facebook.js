@@ -59,6 +59,14 @@
     window.dispatchEvent(new Event("scroll"));
   }
 
+  // Text without Facebook's private-use icon glyphs.
+  const meaningfulText = (el) => (el.textContent || "").replace(/[\uE000-\uF8FF]|[\uDB80-\uDBFF][\uDC00-\uDFFF]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const VIEW_COUNTER = /^(\d+([.,]\d+)?\s?(тис|млн|тыс|k|m)?\.?\s?)+$/i;
+  const isViewCounterOnly = (unit) => {
+    const text = meaningfulText(unit).replace(/\u00a0/g, " ");
+    return text.length > 0 && text.length < 24 && VIEW_COUNTER.test(text);
+  };
+
   const textOf = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
 
   globalThis.Unreel.register({
@@ -109,6 +117,17 @@
         const unit = postOf(heading);
         if (unit) collapse(unit);
       });
+
+      // The Reels carousel is two sibling units: the "Reels" header and a row of thumbnails whose only
+      // text is a view counter ("1 млн", "2.5M"). Collapse the row as well.
+      if (rules.hideInFeed) {
+        document.querySelectorAll(FEED_UNITS.join(", ")).forEach((unit) => {
+          if (unit.hasAttribute("data-unreel-collapsed") || unit.querySelector(FEED_UNITS.join(", "))) return;
+          const previous = unit.previousElementSibling;
+          const afterReelsHeader = previous && previous.hasAttribute("data-unreel-collapsed") && CAROUSEL_TITLES.includes(meaningfulText(previous));
+          if (afterReelsHeader || isViewCounterOnly(unit)) collapse(unit);
+        });
+      }
 
       // "Open app" banner pushing to the native app.
       document.querySelectorAll('button, a, div[role="button"]').forEach((el) => {
