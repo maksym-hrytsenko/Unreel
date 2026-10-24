@@ -30,14 +30,15 @@ struct RootView: View {
 
         Group {
             if model.hasCompletedOnboarding {
-                NavigationStack {
+                NavigationStack(path: $model.navigationPath) {
                     HomeView()
+                        .navigationDestination(for: AppRoute.self) { route in
+                            switch route {
+                            case .settings: SettingsView()
+                            }
+                        }
                         .navigationDestination(for: Guide.self) { GuideView(guide: $0) }
                         .navigationDestination(for: Platform.self) { PlatformSettingsView(platform: $0) }
-                }
-                .fullScreenCover(item: $model.activePlatform) { platform in
-                    PlatformScreen(platform: platform)
-                        .environment(model)
                 }
             } else {
                 OnboardingView()
@@ -45,5 +46,11 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: model.hasCompletedOnboarding)
+        // Presented from the outermost view: attached to the stack, the cover could not appear while a
+        // screen was pushed and only showed up after going back.
+        .fullScreenCover(item: $model.activePlatform) { platform in
+            PlatformScreen(platform: platform)
+                .environment(model)
+        }
     }
 }

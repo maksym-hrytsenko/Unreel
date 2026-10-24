@@ -1,5 +1,11 @@
 import Foundation
 import Observation
+import SwiftUI
+
+/// Screens pushed on the main navigation stack besides guides and platform settings.
+enum AppRoute: Hashable {
+    case settings
+}
 
 /// Root state of the app. Shared with App Intents and quick actions through `shared`.
 @MainActor
@@ -61,6 +67,9 @@ final class AppModel {
     /// Platform shown full screen, if any.
     var activePlatform: Platform?
 
+    /// Navigation stack of the main screen; reset to Home when a platform opens.
+    var navigationPath = NavigationPath()
+
     let platforms: PlatformSessions
 
     var isUsingAppGroup: Bool { store.isUsingAppGroup }
@@ -97,6 +106,16 @@ final class AppModel {
                     self.settings.protectionEnabled = false
                     self.settings.instagram.blockInMessages = false
                 }
+            }
+        }
+
+        // `-UnreelDebugOpenFromSettings facebook`: push Settings → platform, then press "Open".
+        if let raw = defaults.string(forKey: "UnreelDebugOpenFromSettings"), let platform = Platform(rawValue: raw) {
+            Task { @MainActor in
+                self.navigationPath.append(AppRoute.settings)
+                self.navigationPath.append(platform)
+                try? await Task.sleep(for: .seconds(2))
+                self.open(platform)
             }
         }
 
@@ -174,7 +193,16 @@ final class AppModel {
 
     func open(_ platform: Platform) {
         if !hasCompletedOnboarding { hasCompletedOnboarding = true }
-        activePlatform = platform
+        guard !navigationPath.isEmpty else {
+            activePlatform = platform
+            return
+        }
+        // Pop to Home first; presenting during the pop animation can be dropped, so wait for it.
+        navigationPath = NavigationPath()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            self.activePlatform = platform
+        }
     }
 
     /// Handles `unreel://open/<platform>`.

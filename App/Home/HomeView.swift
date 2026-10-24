@@ -57,9 +57,7 @@ struct HomeView: View {
         .navigationTitle(Text(verbatim: "Unreel"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    SettingsView()
-                } label: {
+                NavigationLink(value: AppRoute.settings) {
                     Image(systemName: "gearshape")
                 }
                 .accessibilityLabel(L("settings.title"))
