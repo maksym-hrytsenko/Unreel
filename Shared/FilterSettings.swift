@@ -1,13 +1,20 @@
 import Foundation
 
 /// Per-platform filter switches. JSON keys must match `DEFAULT_RULES` in `content/core.js`.
+///
+/// Every field is classified in `tightened(toAtLeast:)` as stricter-when-true or looser-when-true;
+/// keep that function in sync when adding fields, otherwise the lock can be bypassed.
 struct PlatformRules: Codable, Equatable, Sendable {
     var enabled = true
     var hideTab = true
     var hideInFeed = true
     var blockPages = true
-    /// Instagram only: hide the Explore tab.
-    var hideExplore = false
+    /// Instagram only: block Explore (the button and the page; search stays available).
+    var hideExplore = true
+    /// Instagram, Facebook: replace reels shared in Direct / Messenger with a placeholder.
+    var blockInMessages = true
+    /// Instagram, Facebook: chronological feed of followed accounts, suggestions and ads hidden.
+    var followingFeedOnly = true
     /// YouTube only: open `/shorts/ID` as a regular `/watch?v=ID` video instead of blocking it.
     var shortsAsRegularVideo = false
 
@@ -21,12 +28,34 @@ struct PlatformRules: Codable, Equatable, Sendable {
         hideInFeed = try container.decodeIfPresent(Bool.self, forKey: .hideInFeed) ?? defaults.hideInFeed
         blockPages = try container.decodeIfPresent(Bool.self, forKey: .blockPages) ?? defaults.blockPages
         hideExplore = try container.decodeIfPresent(Bool.self, forKey: .hideExplore) ?? defaults.hideExplore
+        blockInMessages = try container.decodeIfPresent(Bool.self, forKey: .blockInMessages) ?? defaults.blockInMessages
+        followingFeedOnly = try container.decodeIfPresent(Bool.self, forKey: .followingFeedOnly) ?? defaults.followingFeedOnly
         shortsAsRegularVideo = try container.decodeIfPresent(Bool.self, forKey: .shortsAsRegularVideo) ?? defaults.shortsAsRegularVideo
+    }
+
+    /// Rules at least as strict as `floor`: switches can be turned stricter, never looser.
+    func tightened(toAtLeast floor: PlatformRules) -> PlatformRules {
+        var rules = self
+        rules.enabled = enabled || floor.enabled
+        rules.hideTab = hideTab || floor.hideTab
+        rules.hideInFeed = hideInFeed || floor.hideInFeed
+        rules.blockPages = blockPages || floor.blockPages
+        rules.hideExplore = hideExplore || floor.hideExplore
+        rules.blockInMessages = blockInMessages || floor.blockInMessages
+        rules.followingFeedOnly = followingFeedOnly || floor.followingFeedOnly
+        rules.shortsAsRegularVideo = shortsAsRegularVideo && floor.shortsAsRegularVideo
+        return rules
     }
 }
 
-/// All filter settings, shared between the app, the in-app browser and the Safari extension.
+/// All filter settings, shared between the app, the platform views and the Safari extension.
 struct FilterSettings: Codable, Equatable, Sendable {
+    /// v2 added the master switch, message/feed rules and Explore blocking by default.
+    static let currentSchemaVersion = 2
+
+    var schemaVersion = FilterSettings.currentSchemaVersion
+    /// Master switch. When false, nothing is filtered anywhere.
+    var protectionEnabled = true
     var instagram = PlatformRules()
     var facebook = PlatformRules()
     var youtube = PlatformRules()
@@ -35,9 +64,26 @@ struct FilterSettings: Codable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let version = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        protectionEnabled = try container.decodeIfPresent(Bool.self, forKey: .protectionEnabled) ?? true
         instagram = try container.decodeIfPresent(PlatformRules.self, forKey: .instagram) ?? PlatformRules()
         facebook = try container.decodeIfPresent(PlatformRules.self, forKey: .facebook) ?? PlatformRules()
         youtube = try container.decodeIfPresent(PlatformRules.self, forKey: .youtube) ?? PlatformRules()
+        if version < 2 {
+            // v1 stored `hideExplore = false` by default; Explore is now blocked unless turned off.
+            instagram.hideExplore = true
+        }
+        schemaVersion = FilterSettings.currentSchemaVersion
+    }
+
+    /// Settings at least as strict as `floor`. Used while the protection lock is active.
+    func tightened(toAtLeast floor: FilterSettings) -> FilterSettings {
+        var settings = self
+        settings.protectionEnabled = protectionEnabled || floor.protectionEnabled
+        for platform in Platform.allCases {
+            settings[platform] = self[platform].tightened(toAtLeast: floor[platform])
+        }
+        return settings
     }
 
     subscript(platform: Platform) -> PlatformRules {
@@ -57,7 +103,11 @@ struct FilterSettings: Codable, Equatable, Sendable {
         }
     }
 
+    /// Platforms shown in the app (their views open even while protection is off, just unfiltered).
     var enabledPlatforms: [Platform] { Platform.allCases.filter { self[$0].enabled } }
+
+    /// Whether filtering is actually applied to `platform` right now.
+    func isFiltering(_ platform: Platform) -> Bool { protectionEnabled && self[platform].enabled }
 
     func jsonData() -> Data {
         let encoder = JSONEncoder()

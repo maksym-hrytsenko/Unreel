@@ -5,7 +5,7 @@ import SafariServices
 ///
 /// Supported messages (`type`):
 /// - `getSettings` → `{ settings }` (settings include `language`)
-/// - `setSettings` with `settings` → `{ settings }`
+/// - `setSettings` with `settings` → `{ settings }` (an active lock only lets settings get stricter)
 /// - `recordBlocked` with `count` → `{ ok }`
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     private let store = SharedStore.shared
@@ -28,7 +28,7 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             return ["settings": payload(), "appGroup": store.isUsingAppGroup]
         case "setSettings":
             if let raw = message["settings"], let settings = FilterSettings.from(jsonObject: raw) {
-                store.save(settings)
+                store.saveRespectingLock(settings)
             }
             return ["settings": payload()]
         case "recordBlocked":

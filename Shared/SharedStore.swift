@@ -10,11 +10,13 @@ final class SharedStore: @unchecked Sendable {
         static let stats = "blockStats"
         static let extensionLastSeen = "extensionLastSeen"
         static let language = "resolvedLanguage"
+        static let lock = "protectionLock"
     }
 
     let defaults: UserDefaults
     /// False when the App Group is unavailable (e.g. signing without the capability).
     let isUsingAppGroup: Bool
+    let clock: TrustedClock
 
     init() {
         if let groupDefaults = UserDefaults(suiteName: SharedStore.appGroupID),
@@ -25,6 +27,7 @@ final class SharedStore: @unchecked Sendable {
             defaults = .standard
             isUsingAppGroup = false
         }
+        clock = TrustedClock(defaults: defaults)
     }
 
     // MARK: Settings
@@ -59,6 +62,22 @@ final class SharedStore: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(stats) {
             defaults.set(data, forKey: Key.stats)
         }
+    }
+
+    // MARK: Protection lock
+
+    /// App Group copy of the lock. The app also keeps it in the Keychain so it survives reinstalls.
+    var lock: ProtectionLock? {
+        get { defaults.data(forKey: Key.lock).flatMap { try? JSONDecoder().decode(ProtectionLock.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Key.lock) }
+    }
+
+    var lockStatus: LockStatus { LockStatus.of(lock, clock: clock) }
+
+    /// Saves settings coming from outside the app (extension popup), honoring an active lock.
+    func saveRespectingLock(_ settings: FilterSettings) {
+        let stored = loadSettings()
+        save(lockStatus.isLocked ? settings.tightened(toAtLeast: stored) : settings)
     }
 
     // MARK: Language

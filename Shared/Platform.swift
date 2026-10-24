@@ -32,6 +32,16 @@ enum Platform: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    /// Start page honoring `followingFeedOnly`: Instagram's "Following" feed, Facebook's "Most recent".
+    func homeURL(rules: PlatformRules, filtering: Bool) -> URL {
+        guard filtering, rules.followingFeedOnly else { return homeURL }
+        switch self {
+        case .instagram: return URL(string: "https://www.instagram.com/?variant=following")!
+        case .facebook: return URL(string: "https://m.facebook.com/home.php?sk=h_chr")!
+        case .youtube: return homeURL
+        }
+    }
+
     /// Registrable domain used to match hosts like `m.youtube.com`.
     var domain: String {
         switch self {
