@@ -5,6 +5,7 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
     case safariExtension
     case shortcuts
     case screenTime
+    case chrome
     case limitations
 
     var id: String { rawValue }
@@ -14,6 +15,7 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
         case .safariExtension: "Увімкнути розширення Safari"
         case .shortcuts: "Перенаправлення з Instagram, Facebook і YouTube"
         case .screenTime: "Обмежити оригінальні застосунки"
+        case .chrome: "Google Chrome"
         case .limitations: "Що Unreel може, а що ні"
         }
     }
@@ -23,6 +25,7 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
         case .safariExtension: "safari"
         case .shortcuts: "arrow.triangle.branch"
         case .screenTime: "hourglass"
+        case .chrome: "globe"
         case .limitations: "info.circle"
         }
     }
@@ -35,6 +38,8 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
             "Unreel не може змінити оригінальні застосунки, але «Команди» вміють одразу перекинути тебе з них в Unreel."
         case .screenTime:
             "Щоб не тягнутися до оригінальних застосунків, обмеж їх через «Екранний час»."
+        case .chrome:
+            "Chrome на iPhone не підтримує жодних розширень, тому ні Unreel, ні будь-який інший застосунок не може прибрати в ньому Reels і Shorts. Ось що можна зробити замість цього."
         case .limitations:
             "iOS не дозволяє жодному застосунку змінювати інші застосунки. Тому Unreel працює з вебверсіями соцмереж."
         }
@@ -65,9 +70,17 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
                 "Для суворішого варіанту задай код Екранного часу, який знає хтось інший.",
                 "Або просто видали оригінальні застосунки: повідомлення Instagram і Facebook доступні у вебверсії в Unreel.",
             ]
+        case .chrome:
+            [
+                "Відкривай Instagram, Facebook і YouTube у вкладці **Браузер** в Unreel: там є вкладки для кожної мережі, жести «назад/вперед» і збережені входи в акаунти.",
+                "Або зроби **Safari** браузером за замовчуванням: **Параметри → Програми → Safari → Браузер за замовчуванням**. Тоді посилання з повідомлень відкриватимуться вже з фільтром.",
+                "Щоб не відкривати соцмережі в Chrome за звичкою, додай автоматизацію в **Командах**: «Програма → Chrome → Відкрито» → **Відкрити без рілсів**. Або постав ліміт на Chrome в **Екранному часі**.",
+                "Експериментально для прямих посилань на шортси: **Екранний час → Вміст і приватність → Обмеження вмісту → Вебвміст → Обмежити сайти для дорослих**, а в «Ніколи не дозволяти» додай `m.youtube.com/shorts`. Діє в усіх браузерах, але лише на пряме відкриття посилання, і вмикає фільтр сайтів для дорослих.",
+            ]
         case .limitations:
             [
                 "✅ Unreel ховає Reels і Shorts **у Safari** (через розширення) і **у вбудованому браузері**.",
+                "❌ У **Google Chrome** та інших браузерах, крім Safari: на iPhone вони не підтримують розширень.",
                 "❌ В **оригінальних застосунках** Instagram, Facebook і YouTube вкладки залишаться. Їх неможливо змінити без модифікації застосунків, що порушує правила сервісів і ризиковано для акаунта.",
                 "⚠️ Соцмережі часто змінюють верстку. Якщо щось знову з'явилося, фільтр треба оновити.",
                 "⚠️ Вхід через Google у вбудованому браузері може не спрацювати. Тоді увійди через Safari з розширенням.",
@@ -123,6 +136,8 @@ struct GuideView: View {
             ("Відкрити Параметри", URL(string: UIApplication.openSettingsURLString)!)
         case .shortcuts:
             ("Відкрити Команди", URL(string: "shortcuts://")!)
+        case .chrome:
+            ("Відкрити Параметри", URL(string: UIApplication.openSettingsURLString)!)
         case .limitations:
             nil
         }
