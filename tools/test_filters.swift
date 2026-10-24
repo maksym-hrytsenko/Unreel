@@ -106,6 +106,48 @@ let cases: [TestCase] = [
         check: "(() => { const v = \(visible); return v('#friend') && !v('#pymk') && !v('#ad') && !v('#reels'); })()"
     ),
     TestCase(
+        name: "Instagram: reel re-shared to a story is covered and paused",
+        url: "https://www.instagram.com/stories/someone/123/",
+        html: #"<section><div id="media"><video id="v" src="" muted></video></div><a href="/reel/XYZ/">Watch reel</a><textarea>Reply</textarea></section>"#,
+        check: "document.getElementById('media').hasAttribute('data-unreel-media-blocked') && document.getElementById('v').paused"
+    ),
+    TestCase(
+        name: "Instagram: regular story video is not covered",
+        url: "https://www.instagram.com/stories/someone/124/",
+        html: #"<section><div id="media"><video src=""></video></div><textarea>Reply</textarea></section>"#,
+        check: "!document.getElementById('media').hasAttribute('data-unreel-media-blocked')"
+    ),
+    TestCase(
+        name: "Instagram: home post with a Follow button (recommendation) hidden",
+        url: "https://www.instagram.com/?variant=following",
+        html: #"<main><article id="rec"><header><a href="/page/">page</a><button>Follow</button></header></article><article id="friend"><a href="/p/1/">p</a></article></main>"#,
+        check: "(() => { const v = \(visible); return !v('#rec') && v('#friend'); })()"
+    ),
+    TestCase(
+        name: "Facebook: recommended post with Follow (Стежити) hidden, friend post kept",
+        url: "https://m.facebook.com/home.php?sk=h_chr",
+        html: """
+        <div data-tracking-duration-id="1" id="rec"><div><span>Mikle Swar</span><div role="button">Стежити</div></div><p>casino</p></div>
+        <div data-tracking-duration-id="2" id="friend"><div><span>Ann</span></div><p>hello</p></div>
+        """,
+        check: "(() => { const v = \(visible); return !v('#rec') && v('#friend'); })()"
+    ),
+    TestCase(
+        name: "Facebook: vertical video post hidden, landscape video kept",
+        url: "https://m.facebook.com/home.php?sk=h_chr",
+        html: """
+        <div data-tracking-duration-id="1" id="vertical"><video style="width:200px;height:360px;display:block"></video></div>
+        <div data-tracking-duration-id="2" id="landscape"><video style="width:360px;height:200px;display:block"></video></div>
+        """,
+        check: "(() => { const v = \(visible); return !v('#vertical') && v('#landscape'); })()"
+    ),
+    TestCase(
+        name: "Facebook: “Open app” banner hidden",
+        url: "https://m.facebook.com/home.php?sk=h_chr",
+        html: #"<div id="banner" style="position: fixed; bottom: 0"><button>Відкрити додаток</button></div><div id="feed">feed</div>"#,
+        check: "(() => { const v = \(visible); return !v('#banner') && v('#feed'); })()"
+    ),
+    TestCase(
         name: "YouTube: Shorts tab and shelf hidden, regular video kept",
         url: "https://m.youtube.com/",
         html: """

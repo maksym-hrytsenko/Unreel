@@ -12,6 +12,7 @@
     "рекомендации для вас", "рекомендуемые публикации", "рекомендуемые",
   ];
   const AD_LABELS = ["sponsored", "реклама", "спонсорована реклама", "спонсорский контент"];
+  const FOLLOW_LABELS = ["follow", "стежити", "підписатися", "подписаться"];
 
   const textOf = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -57,8 +58,20 @@
       reelSelector: `${REEL_LINK}, a[href*="instagram.com/reel/"]`,
     },
 
+    // Reels re-shared to stories: the story plays the reel and adds a "Watch reel" link.
+    stories: {
+      isStoryPath: (path) => /^\/stories\//i.test(path),
+      reelSelector: REEL_LINK,
+    },
+
     sweep(rules, hide) {
       if (!rules.followingFeedOnly) return;
+      // On the home feed, posts with a Follow button come from accounts you don't follow.
+      if (location.pathname === "/") {
+        document.querySelectorAll("article button, article div[role='button']").forEach((el) => {
+          if (FOLLOW_LABELS.includes(textOf(el))) hide(el.closest("article"));
+        });
+      }
       // Recommendation carousels and "Suggested for you" sections.
       document.querySelectorAll('span, h2, h3, h4, div[role="heading"]').forEach((el) => {
         if (el.children.length > 2) return;

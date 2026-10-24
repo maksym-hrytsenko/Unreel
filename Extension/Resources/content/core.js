@@ -97,6 +97,13 @@
       border-radius: 14px; background: rgba(128, 128, 128, 0.16); color: inherit;
       font: 600 14px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center;
     }
+    [data-unreel-media-blocked] { position: relative !important; background: #111 !important; }
+    [data-unreel-media-blocked] > * { visibility: hidden !important; }
+    [data-unreel-media-blocked]::after {
+      content: attr(data-unreel-label); visibility: visible; position: absolute; inset: 0; z-index: 1;
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+      background: #111; color: #fff; font: 600 18px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center;
+    }
   `;
 
   function applyStyle() {
@@ -137,6 +144,7 @@
     applyStyle();
     hideByLabels();
     blockReelsInMessages();
+    blockReelsInStories();
     if (platform.sweep) {
       try {
         platform.sweep(rules, markHidden);
@@ -165,6 +173,36 @@
         } catch (_) {}
       });
     });
+  }
+
+  // A reel shared to a story plays as the story's own video; cover it when the story links to a reel.
+  function blockReelsInStories() {
+    const stories = platform.stories;
+    const active = (rules.blockInMessages || rules.hideInFeed) && stories && stories.isStoryPath(location.pathname);
+    const hasReel = active && !!document.querySelector(stories.reelSelector);
+    const label = tr("reelBlocked");
+    document.querySelectorAll("video").forEach((video) => {
+      const box = mediaBox(video);
+      if (hasReel) {
+        if (!box.hasAttribute("data-unreel-media-blocked")) {
+          box.setAttribute("data-unreel-media-blocked", "");
+          box.setAttribute("data-unreel-label", label);
+        }
+        try {
+          video.muted = true;
+          if (!video.paused) video.pause();
+        } catch (_) {}
+      } else if (box.hasAttribute("data-unreel-media-blocked")) {
+        box.removeAttribute("data-unreel-media-blocked");
+      }
+    });
+  }
+
+  // The element to cover: the video's wrapper, unless it also holds controls (reply box, buttons).
+  function mediaBox(video) {
+    const parent = video.parentElement;
+    if (parent && !parent.querySelector('textarea, input, button, [role="button"], header, a')) return parent;
+    return video;
   }
 
   function markHidden(el) {

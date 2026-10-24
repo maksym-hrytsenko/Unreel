@@ -3,7 +3,18 @@
 
 (() => {
   const REEL_LINK = 'a[href*="/reel/"], a[href*="/reels/"]';
-  const FEED_UNIT = '[data-pagelet^="FeedUnit"], div[role="article"], [data-tracking-duration-id], div[data-mcomponent="MContainer"]';
+  // Outermost post containers on www and m.facebook.com, most specific first.
+  const FEED_UNITS = ['[data-tracking-duration-id]', '[data-pagelet^="FeedUnit"]', 'div[role="article"]'];
+  const postOf = (el) => {
+    for (const selector of FEED_UNITS) {
+      const unit = el.closest(selector);
+      if (unit) return unit;
+    }
+    return null;
+  };
+  // Buttons that only appear on posts from accounts you don't follow (recommendations).
+  const FOLLOW_LABELS = ["follow", "join", "стежити", "приєднатися", "підписатися", "подписаться", "отслеживать", "вступить"];
+  const OPEN_APP_LABELS = ["open app", "відкрити додаток", "відкрити застосунок", "открыть приложение"];
   // Headings of the Reels carousel in the feed (English / Ukrainian / Russian UI).
   const CAROUSEL_TITLES = ["reels", "reels and short videos", "reels і короткі відео", "reels та короткі відео", "reels и короткие видео", "рілси"];
   // Recommendation units and ads.
@@ -63,9 +74,39 @@
         const isReels = rules.hideInFeed && CAROUSEL_TITLES.includes(text);
         const isSuggestion = rules.followingFeedOnly && (SUGGESTION_TITLES.includes(text) || AD_LABELS.includes(text));
         if (!isReels && !isSuggestion) return;
-        const unit = heading.closest(FEED_UNIT);
+        const unit = postOf(heading);
         if (unit) hide(unit);
       });
+
+      // "Open app" banner pushing to the native app.
+      document.querySelectorAll('button, a, div[role="button"]').forEach((el) => {
+        if (OPEN_APP_LABELS.includes(textOf(el))) hide(el.closest('[style*="position: fixed"], [style*="position:fixed"]') || el);
+      });
+
+      if (!isHomePath(location.pathname)) return;
+
+      // Recommended posts from pages/groups you don't follow carry a Follow / Join button.
+      if (rules.followingFeedOnly) {
+        document.querySelectorAll('button, a, div[role="button"], span[role="button"], [data-action-id]').forEach((el) => {
+          if (el.children.length > 3 || !FOLLOW_LABELS.includes(textOf(el))) return;
+          const unit = postOf(el);
+          if (unit) hide(unit);
+        });
+      }
+
+      // Vertical videos in the feed are reels even without a Reels label.
+      if (rules.hideInFeed) {
+        document.querySelectorAll("video").forEach((video) => {
+          const rect = video.getBoundingClientRect();
+          const portrait = (video.videoHeight > video.videoWidth * 1.1) || (rect.width > 0 && rect.height > rect.width * 1.1);
+          if (!portrait) return;
+          const unit = postOf(video);
+          if (unit) {
+            try { video.pause(); } catch (_) {}
+            hide(unit);
+          }
+        });
+      }
     },
 
     isBlockedPath(path) {
