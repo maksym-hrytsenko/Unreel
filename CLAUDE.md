@@ -42,6 +42,15 @@
 - DEBUG-аргументи запуску: `-UnreelDebugOpen <platform>`, `-UnreelDebugURL <url>`, `-UnreelDebugShortsAsVideo YES|NO`, `-UnreelDebugLock <seconds>`, `-UnreelDebugTryDisable YES`.
 - Перевірка ключів локалізації: усі `L("…")` мають бути в `en/uk/ru` `Localizable.strings`, а набори ключів трьох мов мають збігатися.
 
+## Діагностика на пристрої
+- У вікні соцмережі: довге натискання на «Оновити» → «Зберегти знімок сторінки». DOM після фільтра пишеться в `Documents/Snapshots/<platform>-<time>.json` (`{url, html}`).
+- Забрати на Mac:
+  ```sh
+  xcrun devicectl device copy from --device <udid> --domain-type appDataContainer \
+    --domain-identifier com.maksymhrytsenko.unreel --source Documents/Snapshots --destination /tmp/unreel-snapshots
+  ```
+- Знімки містять особистий вміст користувача (стрічку, переписку): нікуди не комітити й не надсилати.
+
 ## Коли сайти змінюють верстку
 1. Відкрий сайт у Safari на Mac з User-Agent iPhone (Develop → User Agent) або в симуляторі.
 2. Знайди новий селектор, додай його **поруч** зі старим (не видаляй старий одразу).

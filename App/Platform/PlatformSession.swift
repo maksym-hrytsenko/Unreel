@@ -131,6 +131,19 @@ final class PlatformSession: NSObject {
         if hasLoaded { webView.reload() }
     }
 
+    /// Saves the current page DOM (after filtering) to Documents/Snapshots for diagnosing selectors.
+    /// Stays on the device; read it with `devicectl device copy from` (see CLAUDE.md).
+    func saveSnapshot() async -> Bool {
+        let script = "(() => JSON.stringify({ url: location.href, html: document.documentElement.outerHTML }))()"
+        guard let json = try? await webView.evaluateJavaScript(script, contentWorld: .defaultClient) as? String,
+              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return false }
+        let folder = documents.appendingPathComponent("Snapshots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let file = folder.appendingPathComponent("\(platform.rawValue)-\(stamp).json")
+        return (try? Data(json.utf8).write(to: file)) != nil
+    }
+
     // MARK: Private
 
     private func installScripts() {

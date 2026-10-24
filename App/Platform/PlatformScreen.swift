@@ -66,6 +66,16 @@ struct PlatformScreen: View {
                     .frame(width: 36, height: 36)
             }
             .accessibilityLabel(L("common.reload"))
+            .contextMenu {
+                Button {
+                    Task {
+                        let saved = await session.saveSnapshot()
+                        session.blockedNotice = L(saved ? "platform.snapshot.saved" : "platform.snapshot.failed")
+                    }
+                } label: {
+                    Label(L("platform.snapshot"), systemImage: "doc.text.magnifyingglass")
+                }
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: 44)

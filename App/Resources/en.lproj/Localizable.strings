@@ -155,3 +155,6 @@
 "rules.feedFooter.instagram" = "Opens Instagram's own “Following” feed (newest first). Suggested posts and ads are hidden. Explore opens search only.";
 "rules.feedFooter.facebook" = "Opens the normal feed with “Suggested for you”, “People you may know”, sponsored posts and posts with a Follow/Join button hidden. Facebook's mobile site has no chronological feed.";
 "guide.limitations.step6" = "🔒 The lock protects Unreel's own settings. It can't block the original apps or Chrome — iOS allows that only via Screen Time.";
+"platform.snapshot" = "Save page snapshot (diagnostics)";
+"platform.snapshot.saved" = "Snapshot saved on this iPhone";
+"platform.snapshot.failed" = "Couldn't save the snapshot";
