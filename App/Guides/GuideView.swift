@@ -49,7 +49,7 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
         case .safariExtension:
             [GuideSection(id: "main", title: nil, steps: steps(count: 4))]
         case .limitations:
-            [GuideSection(id: "main", title: nil, steps: steps(count: 5), isNumbered: false)]
+            [GuideSection(id: "main", title: nil, steps: steps(count: 6), isNumbered: false)]
         }
     }
 

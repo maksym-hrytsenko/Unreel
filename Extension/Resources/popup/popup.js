@@ -23,6 +23,8 @@ document.addEventListener("change", async (event) => {
   settings = { ...settings, [id]: { ...(settings[id] || {}), enabled: input.checked } };
   const response = await api.runtime.sendMessage({ type: "setSettings", settings });
   if (response && response.settings) settings = response.settings;
+  // An active lock in the app may refuse to loosen settings; show what was actually saved.
+  input.checked = settings[id] ? settings[id].enabled !== false : true;
 });
 
 load();

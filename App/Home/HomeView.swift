@@ -9,6 +9,8 @@ struct HomeView: View {
                 statusRow
             }
 
+            ProtectionSection()
+
             Section {
                 let enabled = model.settings.enabledPlatforms
                 if enabled.isEmpty {
@@ -66,7 +68,7 @@ struct HomeView: View {
     }
 
     private var statusRow: some View {
-        let isOn = !model.settings.enabledPlatforms.isEmpty
+        let isOn = model.settings.protectionEnabled && !model.settings.enabledPlatforms.isEmpty
         return HStack(spacing: 14) {
             Image("LogoMark")
                 .resizable()

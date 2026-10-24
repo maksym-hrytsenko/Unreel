@@ -100,18 +100,17 @@ struct PlatformSettingsView: View {
                     }
                 }
                 .padding(.vertical, 6)
-                Toggle(L("rules.enabled"), isOn: $model.settings[platform].enabled)
+                strictToggle(L("rules.enabled"), $model.settings[platform].enabled)
+            } footer: {
+                if model.lockStatus.isLocked { Text(L("rules.lockedFooter")) }
             }
 
             Section {
-                Toggle(L("rules.hideTab", name), isOn: $model.settings[platform].hideTab)
-                Toggle(L("rules.hideInFeed", name), isOn: $model.settings[platform].hideInFeed)
-                Toggle(L("rules.blockPages", name), isOn: $model.settings[platform].blockPages)
-                if platform == .instagram {
-                    Toggle(L("rules.hideExplore"), isOn: $model.settings[platform].hideExplore)
-                }
-                if platform == .youtube {
-                    Toggle(L("rules.shortsAsRegularVideo"), isOn: $model.settings[platform].shortsAsRegularVideo)
+                strictToggle(L("rules.hideTab", name), $model.settings[platform].hideTab)
+                strictToggle(L("rules.hideInFeed", name), $model.settings[platform].hideInFeed)
+                strictToggle(L("rules.blockPages", name), $model.settings[platform].blockPages)
+                if platform != .youtube {
+                    strictToggle(L("rules.blockInMessages", name), $model.settings[platform].blockInMessages)
                 }
             } header: {
                 Text(L("rules.section"))
@@ -119,6 +118,31 @@ struct PlatformSettingsView: View {
                 Text(L("rules.footer.\(platform.rawValue)"))
             }
             .disabled(!model.settings[platform].enabled)
+
+            if platform != .youtube {
+                Section {
+                    strictToggle(L("rules.followingFeedOnly"), $model.settings[platform].followingFeedOnly)
+                    if platform == .instagram {
+                        strictToggle(L("rules.hideExplore"), $model.settings[platform].hideExplore)
+                    }
+                } header: {
+                    Text(L("rules.section.feed"))
+                } footer: {
+                    Text(L("rules.feedFooter.\(platform.rawValue)"))
+                }
+                .disabled(!model.settings[platform].enabled)
+            }
+
+            if platform == .youtube {
+                Section {
+                    // Turning this on loosens the filter, so it is locked while it is off.
+                    Toggle(L("rules.shortsAsRegularVideo"), isOn: $model.settings[platform].shortsAsRegularVideo)
+                        .disabled(model.lockStatus.isLocked && !model.settings[platform].shortsAsRegularVideo)
+                } footer: {
+                    Text(L("rules.shortsFooter"))
+                }
+                .disabled(!model.settings[platform].enabled)
+            }
 
             Section {
                 Button {
@@ -130,6 +154,14 @@ struct PlatformSettingsView: View {
         }
         .navigationTitle(Text(verbatim: platform.displayName))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+extension PlatformSettingsView {
+    /// A switch where `true` is the stricter value: while locked it can be turned on but not off.
+    func strictToggle(_ title: String, _ isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn)
+            .disabled(model.lockStatus.isLocked && isOn.wrappedValue)
     }
 }
 

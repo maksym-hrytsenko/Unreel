@@ -17,6 +17,16 @@ final class AppModel {
 
     var settings: FilterSettings {
         didSet {
+            // Single choke point for the lock: while it is active, settings can only get stricter.
+            // With @Observable, assigning here re-enters didSet, so only assign when it changes
+            // something; the re-entry then saves the allowed value.
+            if lockStatus.isLocked {
+                let allowed = settings.tightened(toAtLeast: oldValue)
+                if allowed != settings {
+                    settings = allowed
+                    return
+                }
+            }
             guard settings != oldValue else { return }
             store.save(settings)
             platforms.apply(settings: settings, language: language.resolvedCode)
@@ -37,6 +47,12 @@ final class AppModel {
 
     private(set) var stats: BlockStats
     private(set) var extensionLastSeen: Date?
+
+    /// Active or pending protection lock (mirrored to the App Group and the Keychain).
+    private(set) var lock: ProtectionLock?
+
+    /// Re-evaluated on every read, so views refreshed by a timeline see the countdown move.
+    var lockStatus: LockStatus { LockStatus.of(lock, clock: store.clock) }
 
     var hasCompletedOnboarding: Bool {
         didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: Key.onboarding) }
@@ -65,11 +81,25 @@ final class AppModel {
         stats = store.loadStats()
         extensionLastSeen = store.extensionLastSeen
         hasCompletedOnboarding = defaults.bool(forKey: Key.onboarding)
+        lock = Self.restoreLock(store: store)
         platforms = PlatformSessions(settings: settings, language: language.resolvedCode)
         platforms.onBlocked = { [weak self] count in self?.recordBlocked(count: count) }
         applyLanguage()
 
         #if DEBUG
+        // Launch arguments for lock checks: `-UnreelDebugLock 3600 -UnreelDebugTryDisable YES`
+        let debugLockSeconds = defaults.double(forKey: "UnreelDebugLock")
+        let debugTryDisable = defaults.bool(forKey: "UnreelDebugTryDisable")
+        if debugLockSeconds > 0 || debugTryDisable {
+            Task { @MainActor in
+                if debugLockSeconds > 0 { self.startLock(until: self.store.clock.now().date.addingTimeInterval(debugLockSeconds)) }
+                if debugTryDisable {
+                    self.settings.protectionEnabled = false
+                    self.settings.instagram.blockInMessages = false
+                }
+            }
+        }
+
         // Launch argument for UI checks: `-UnreelDebugOpen youtube`
         if let raw = defaults.string(forKey: "UnreelDebugOpen"), let platform = Platform(rawValue: raw) {
             if defaults.object(forKey: "UnreelDebugShortsAsVideo") != nil {
@@ -84,12 +114,57 @@ final class AppModel {
         #endif
     }
 
-    /// Pulls changes made by the Safari extension (popup toggles, stats, heartbeat).
+    /// Pulls changes made by the Safari extension (popup toggles, stats, heartbeat) and re-checks the time.
     func refresh() {
         let stored = store.loadSettings()
         if stored != settings { settings = stored }
         stats = store.loadStats()
         extensionLastSeen = store.extensionLastSeen
+        Task { await syncTrustedTime() }
+    }
+
+    // MARK: Protection lock
+
+    /// Locks turning protection off until `end`. An active lock can only be extended.
+    func startLock(until end: Date) {
+        let now = store.clock.now()
+        if !now.isVerified {
+            // No trusted timeline for this boot yet: start one now. Doing this before the lock exists
+            // can't be abused, the lock end is computed on the same timeline.
+            store.clock.anchor(at: now.date)
+        }
+        let start = store.clock.now().date
+        guard end > start else { return }
+        settings.protectionEnabled = true
+        let newLock = ProtectionLock(startedAt: start, endsAt: end).merged(with: lockStatus.isLocked ? lock : nil)
+        persist(lock: newLock)
+        Task { await syncTrustedTime() }
+    }
+
+    /// Anchors the clock to network time; clears the lock once it has verifiably expired.
+    func syncTrustedTime() async {
+        if let date = await NetworkTime.fetch() {
+            store.clock.anchor(at: date)
+        }
+        if lock != nil, !lockStatus.isLocked {
+            persist(lock: nil)
+        }
+    }
+
+    private func persist(lock newLock: ProtectionLock?) {
+        lock = newLock
+        store.lock = newLock
+        LockKeychain.save(newLock)
+    }
+
+    /// Keychain survives reinstalls, the App Group copy is what the extension reads; keep the longer one.
+    private static func restoreLock(store: SharedStore) -> ProtectionLock? {
+        let keychain = LockKeychain.load()
+        let shared = store.lock
+        let merged: ProtectionLock? = keychain.map { $0.merged(with: shared) } ?? shared
+        if merged != shared { store.lock = merged }
+        if merged != keychain { LockKeychain.save(merged) }
+        return merged
     }
 
     func recordBlocked(count: Int) {

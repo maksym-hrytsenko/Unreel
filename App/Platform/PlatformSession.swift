@@ -116,7 +116,11 @@ final class PlatformSession: NSObject {
 
     func reloadHome() {
         hasLoaded = true
-        webView.load(URLRequest(url: platform.homeURL))
+        webView.load(URLRequest(url: homeURL))
+    }
+
+    private var homeURL: URL {
+        platform.homeURL(rules: settings[platform], filtering: settings.isFiltering(platform))
     }
 
     func apply(settings newSettings: FilterSettings, language newLanguage: String) {
@@ -193,7 +197,7 @@ extension PlatformSession: WKNavigationDelegate {
 
         if let target = Platform.matching(host: url.host) {
             let rules = settings[target]
-            if rules.enabled, target.isShortFormPath(url.path) {
+            if settings.isFiltering(target), target.isShortFormPath(url.path) {
                 let components = url.pathComponents
                 if target == .youtube, rules.shortsAsRegularVideo, components.count > 2, components[1] == "shorts" {
                     webView.load(URLRequest(url: URL(string: "https://m.youtube.com/watch?v=\(components[2])")!))
