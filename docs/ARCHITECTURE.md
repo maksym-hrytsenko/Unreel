@@ -1,109 +1,122 @@
 # Архітектура Unreel
 
+_Версія 1.1. Вбудований браузер замінено на прив'язані до домену вікна соцмереж, додано системну тему й вибір мови._
+
 ## Огляд
 
 ```
 ┌──────────────────────────── iPhone ─────────────────────────────┐
 │                                                                  │
 │  Unreel.app (SwiftUI)                 UnreelExtension.appex      │
-│  ┌──────────────────────────┐         (Safari Web Extension)     │
-│  │ Онбординг · Огляд ·      │         ┌───────────────────────┐  │
-│  │ Браузер · Налаштування   │         │ SafariWebExtension-   │  │
+│  ┌──────────────────────────┐         (Safari, необов'язково)    │
+│  │ Онбординг · Головна ·    │         ┌───────────────────────┐  │
+│  │ Налаштування · Інструкції│         │ SafariWebExtension-   │  │
 │  │                          │         │ Handler.swift         │  │
 │  │ AppModel ──┐             │         └──────────▲────────────┘  │
 │  │            ▼             │      native msg    │               │
 │  │   SharedStore ◄──────────┼── App Group ───────┘               │
-│  │   (UserDefaults suite)   │   UserDefaults     │               │
-│  │            ▲             │                    │ runtime msg   │
-│  │ FilteredBrowser          │         ┌──────────┴────────────┐  │
-│  │ (WKWebView)              │         │ background.js         │  │
+│  │   (налаштування, мова,   │   UserDefaults     │               │
+│  │    статистика)           │                    │ runtime msg   │
+│  │            ▲             │         ┌──────────┴────────────┐  │
+│  │ PlatformScreen           │         │ background.js         │  │
+│  │ (WKWebView, 1 домен)     │         │                       │  │
 │  │   └─ WKUserScript ───────┼── ті самі ──► content/*.js      │  │
-│  │      (core + platform)   │   файли    (у сторінках Safari)│  │
+│  │      (i18n+core+platform)│   файли    (у сторінках Safari)│  │
 │  └──────────────────────────┘         └───────────────────────┘  │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-Два «двигуни» фільтрації використовують **один і той самий** JS-код (`Extension/Resources/content/`):
+Фільтр (`Extension/Resources/content/*.js`) — **один** для двох місць:
 
-1. **Safari Web Extension**: скрипти впроваджуються в `instagram.com`, `facebook.com`, `youtube.com` у Safari.
-2. **Вбудований браузер** (`WKWebView`): ті самі файли копіюються в бандл застосунку й впроваджуються як `WKUserScript` в ізольованому світі `WKContentWorld.defaultClient`.
+1. **Вікна соцмереж у застосунку** (`PlatformSession`): основний сценарій. Скрипти впроваджуються як `WKUserScript` в ізольований світ `WKContentWorld.defaultClient`.
+2. **Розширення Safari**: необов'язкове, для тих, хто відкриває сайти в Safari.
+
+У Google Chrome на iOS впроваджувати код неможливо (див. `docs/RESEARCH.md`, 3.7).
 
 ## Структура репозиторію
 
 ```
 Unreel/
-├── project.yml              # XcodeGen: джерело правди для .xcodeproj
-├── App/                     # Таргет застосунку (SwiftUI, iOS 17+)
-│   ├── UnreelApp.swift      # Точка входу, deep links
-│   ├── AppModel.swift       # Стан застосунку (@Observable)
-│   ├── Router.swift         # Навігація з інтентів і URL-схеми
-│   ├── Theme/               # Кольори, типографіка, спільні компоненти
-│   ├── Onboarding/          # Онбординг
-│   ├── Home/                # Головний екран
-│   ├── Browser/             # Вбудований браузер і впровадження скриптів
-│   ├── Settings/            # Налаштування платформ
-│   ├── Guides/              # Інструкції (Safari, Команди, Екранний час)
-│   ├── Intents/             # App Intents для Команд
-│   └── Resources/           # Assets.xcassets, entitlements
-├── Extension/               # Таргет Safari Web Extension
+├── project.yml                 # XcodeGen: джерело правди для .xcodeproj
+├── App/                        # Таргет застосунку (SwiftUI, iOS 17+)
+│   ├── UnreelApp.swift         # Точка входу, RootView, deep links, тема, мова
+│   ├── AppModel.swift          # Стан застосунку (@Observable)
+│   ├── QuickActions.swift      # Швидкі дії з іконки + AppDelegate/SceneDelegate
+│   ├── Localization/           # AppLanguage, AppAppearance, Localizer, L()
+│   ├── Theme/                  # Токени на системних кольорах, компоненти
+│   ├── Onboarding/
+│   ├── Home/                   # Головний екран: список мереж, поради
+│   ├── Platform/               # PlatformSession (WKWebView) + PlatformScreen
+│   ├── Settings/               # Налаштування, налаштування платформи
+│   ├── Guides/                 # Інструкції (оригінальні застосунки, Chrome, Команди…)
+│   ├── Intents/                # App Intents для Команд
+│   └── Resources/
+│       ├── {en,uk,ru}.lproj/   # Localizable.strings, AppShortcuts.strings
+│       └── Assets.xcassets
+├── Extension/                  # Таргет Safari Web Extension
 │   ├── SafariWebExtensionHandler.swift
 │   └── Resources/
-│       ├── manifest.json        # копіюються в корінь .appex
-│       ├── background.js
-│       ├── content/         # core.js + instagram.js / facebook.js / youtube.js
-│       ├── popup/           # Спливне вікно розширення
-│       └── images/
-├── Shared/                  # Swift-код, що компілюється в обидва таргети
-│   ├── Platform.swift
-│   ├── FilterSettings.swift
-│   └── SharedStore.swift
-├── branding/                # Іконка, лого (PNG/SVG)
-├── tools/                   # Скрипти (генерація іконки)
-└── docs/
+│       ├── manifest.json, background.js   # копіюються в корінь .appex
+│       ├── content/            # i18n.js, core.js, instagram.js, facebook.js, youtube.js
+│       ├── popup/
+│       ├── images/
+│       └── _locales/
+├── Shared/                     # Swift для обох таргетів (лише Foundation)
+├── branding/  tools/  docs/
 ```
+
+## Вікно соцмережі (PlatformSession)
+
+| Що | Як |
+|---|---|
+| Без браузерних елементів | Лише «Закрити», назва мережі, «Оновити». Назад — свайпом |
+| Прив'язка до домену | `decidePolicyFor`: головний фрейм поза `Platform.allowedDomains` → `UIApplication.open` (браузер за замовчуванням) і `.cancel` |
+| Не стрибати в нативні застосунки | Схеми `instagram://`, `youtube://`, `intent://` скасовуються; дозвіл без universal links (`allow + 2`) |
+| Сесія | Один `WKWebView` на мережу; `WKWebsiteDataStore.default()` зберігає вхід |
+| Вхід Google | User agent мобільного Safari |
+| Запасний guard | `Platform.isShortFormPath` для повних завантажень сторінок |
+
+Дозволені домени: Instagram — `instagram.com`, `facebook.com` (вхід через FB); Facebook — `facebook.com`, `fb.com`, `messenger.com`; YouTube — `youtube.com`, `youtu.be`, `google.com` (вхід і згода на cookies).
 
 ## Модель налаштувань
 
-`FilterSettings` (Swift, `Codable`) серіалізується в JSON, і цей самий JSON читає JS:
+`FilterSettings` (Swift, `Codable`) ⇄ JSON для JS. Для скриптів додається поле `language`:
 
 ```json
 {
+  "language": "uk",
   "instagram": { "enabled": true, "hideTab": true, "hideInFeed": true, "blockPages": true, "hideExplore": false, "shortsAsRegularVideo": false },
-  "facebook":  { "enabled": true, "hideTab": true, "hideInFeed": true, "blockPages": true, "hideExplore": false, "shortsAsRegularVideo": false },
-  "youtube":   { "enabled": true, "hideTab": true, "hideInFeed": true, "blockPages": true, "hideExplore": false, "shortsAsRegularVideo": false }
+  "facebook":  { "...": "..." },
+  "youtube":   { "...": "..." }
 }
 ```
 
-Поля з префіксом платформи (`hideExplore` для Instagram, `shortsAsRegularVideo` для YouTube) інші платформи ігнорують. Нові поля додаємо з дефолтом у `init(from:)`, щоб старі збережені дані не ламались.
+Нові поля додаємо з дефолтом у `init(from:)`. Невідомі поля (як-от `language`) декодер ігнорує.
 
-## Потоки даних
+## Мова та оформлення
 
-### Налаштування → Safari
-1. Користувач змінює перемикач у застосунку → `AppModel.settings` → `SharedStore.save()` (App Group `group.com.maksymhrytsenko.unreel`).
-2. Сторінка в Safari завантажується → `content/core.js` одразу застосовує кеш із `browser.storage.local` і просить `background.js` про свіжі налаштування.
-3. `background.js` → `browser.runtime.sendNativeMessage` → `SafariWebExtensionHandler` читає `SharedStore` → відповідь → кеш і повторне застосування.
-4. Спливне вікно розширення може змінити налаштування у зворотному напрямку (`setSettings`).
-
-### Налаштування → вбудований браузер
-`BrowserSession` генерує скрипт `globalThis.__UNREEL_BRIDGE__ = { settings }`, що виконується перед `core.js`. Після зміни налаштувань скрипти перевстановлюються, а сторінка перезавантажується.
-
-### Статистика
-`core.js` повідомляє `recordBlocked` (через background і native handler або через `WKScriptMessageHandler`) → `SharedStore.recordBlocked` → лічильник «сьогодні / усього». Розширення під час кожного звернення оновлює `extensionLastSeen`, і застосунок показує, що розширення працює.
+- `AppLanguage`: `system | en | uk | ru`. `Localizer` бере рядки з відповідного `*.lproj`-бандла, тож мова змінюється без перезапуску. `RootView` має `.id(model.language)`, тому все дерево перебудовується. Обраний код (`en/uk/ru`) пишеться в App Group, щоб розширення й екран блокування в JS говорили тією самою мовою (`content/i18n.js`).
+- App Intents і фрази Команд локалізуються системою за мовою iOS (`Localizable.strings`, `AppShortcuts.strings`).
+- `AppAppearance`: `system | light | dark` → `.preferredColorScheme`. Кольори — системні (`systemGroupedBackground`, `secondarySystemGroupedBackground`, `.primary/.secondary`), бренд — лише акцент і градієнт.
 
 ## Як працює фільтр (content/core.js)
 
 | Шар | Що робить | Коли |
 |---|---|---|
-| CSS | Ховає вкладки й блоки (`display:none !important`, `:has()`) | `document_start`, до відмальовування |
+| CSS | Ховає кнопки й блоки (`display:none !important`, `:has()`) | `document_start`, до відмальовування |
 | Мітки | Ховає пункти навігації з текстом/`aria-label` «Reels», «Shorts» | `MutationObserver` з тротлінгом |
 | URL-guard | Перевіряє `location.pathname` (polling 400 мс + `popstate`) | SPA-навігація |
-| Перехоплення кліків | `click` у фазі capture на посиланнях `/reel/`, `/shorts/` | До переходу |
-| Екран блокування | Shadow-DOM оверлей, пауза всіх `<video>`, кнопки «Назад» / «На головну» | Коли відкрито заблокований URL |
-| Swift-guard | `decidePolicyFor` скасовує завантаження заблокованих URL | Лише вбудований браузер |
+| Перехоплення кліків | `click` у capture-фазі на посиланнях `/reel/`, `/shorts/` | До переходу |
+| Екран блокування | Shadow DOM, світла/темна тема за `prefers-color-scheme`, локалізований, ставить `<video>` на паузу | Відкрито заблокований URL |
 
-Кожна платформа реєструється через `Unreel.register({ id, hosts, css(rules), isBlockedPath(path), labels, redirect?(url, rules), sweep?(rules) })`.
+Платформа реєструється через `Unreel.register({ id, hosts, shortFormName, css(rules), isBlockedPath(path), labels, redirect?, sweep? })`.
+
+## Швидкі дії та Команди
+
+- `QuickActions.update` виставляє динамічні `UIApplicationShortcutItem` для ввімкнених мереж. Обробку виконують `AppDelegate` (холодний старт) і `SceneDelegate`.
+- `OpenPlatformIntent` («Відкрити без рілсів») і URL-схема `unreel://open/<platform>` відкривають `PlatformScreen` через `AppModel.open`.
 
 ## Обмеження підпису (Personal Team)
-- Профіль діє 7 днів, потім застосунок треба перевстановити з Xcode (дані зберігаються).
-- App Group підтримується; якщо підпис її не дозволить, `SharedStore` перейде на `UserDefaults.standard`. Тоді застосунок і розширення житимуть з окремими налаштуваннями, а розширення налаштовуватиметься через своє спливне вікно.
-- FamilyControls недоступний (див. `docs/RESEARCH.md`).
+- Профіль діє 7 днів.
+- App Group працює з безкоштовною командою (перевірено).
+- FamilyControls недоступний.
