@@ -97,6 +97,16 @@
       border-radius: 14px; background: rgba(128, 128, 128, 0.16); color: inherit;
       font: 600 14px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center;
     }
+    [data-unreel-collapsed] {
+      height: 32px !important; min-height: 0 !important; max-height: 32px !important;
+      overflow: hidden !important; position: relative !important;
+    }
+    [data-unreel-collapsed] > * { visibility: hidden !important; }
+    [data-unreel-collapsed]::after {
+      content: attr(data-unreel-label); visibility: visible; position: absolute; inset: 0;
+      display: flex; align-items: center; padding: 0 16px; color: #8a8d91;
+      font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+    }
     [data-unreel-video-covered] { visibility: hidden !important; }
     [data-unreel-cover] {
       position: absolute !important; inset: 0 !important; z-index: 2 !important; pointer-events: none !important;
@@ -147,7 +157,7 @@
     blockReelsInStories();
     if (platform.sweep) {
       try {
-        platform.sweep(rules, markHidden, { coverVideo });
+        platform.sweep(rules, markHidden, { coverVideo, collapse: markCollapsed });
       } catch (_) {
         // A broken platform sweep must not break the page.
       }
@@ -221,6 +231,15 @@
     video.removeAttribute("data-unreel-video-covered");
     const cover = video.parentElement && video.parentElement.querySelector(":scope > [data-unreel-cover]");
     if (cover) cover.remove();
+  }
+
+  // Shrinks a post to a one-line "Hidden by Unreel" row instead of removing it. Used where the site
+  // loads more content only while there is something to scroll (Facebook's mobile feed).
+  function markCollapsed(el) {
+    if (!el || el.hasAttribute("data-unreel-collapsed")) return;
+    el.setAttribute("data-unreel-collapsed", "");
+    el.setAttribute("data-unreel-label", tr("postCollapsed"));
+    el.querySelectorAll("video").forEach(stopVideo);
   }
 
   function markHidden(el) {
@@ -385,6 +404,7 @@
     rules = mergeRules(settings);
     if (!rules.enabled) {
       document.querySelectorAll("[data-unreel-hidden]").forEach((el) => el.removeAttribute("data-unreel-hidden"));
+      document.querySelectorAll("[data-unreel-collapsed]").forEach((el) => el.removeAttribute("data-unreel-collapsed"));
       document.querySelectorAll("video[data-unreel-video-covered]").forEach(uncoverVideo);
     }
     applyStyle();

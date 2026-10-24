@@ -23,7 +23,8 @@ struct TestCase {
     var expectedRedirect: String?
 }
 
-let visible = "(s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; }"
+/// Shown to the user: not removed and not collapsed into a "Hidden by Unreel" row.
+let visible = "(s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && !e.closest('[data-unreel-collapsed]'); }"
 
 let cases: [TestCase] = [
     TestCase(
@@ -146,7 +147,7 @@ let cases: [TestCase] = [
         url: "https://m.facebook.com/",
         html: """
         <div data-tracking-duration-id="1" id="cta"><span dir="auto">Brand</span><p>buy</p><a role="button" href="#">Shop now</a></div>
-        <div data-tracking-duration-id="2" id="split"><div><h4>Brand</h4><span>S</span><span>p</span><span>o</span><span>n</span><span>s</span><span>o</span><span>r</span><span>e</span><span>d</span></div></div>
+        <div data-tracking-duration-id="2" id="split"><div><h4>Brand</h4><span><span>S</span><span>p</span><span>o</span><span>n</span><span>s</span><span>o</span><span>r</span><span>e</span><span>d</span></span></div></div>
         <div data-tracking-duration-id="3" id="friend"><div><h4>Ann</h4><span>2 h</span></div><p>hi</p></div>
         """,
         check: "(() => { const v = \(visible); return !v('#cta') && !v('#split') && v('#friend'); })()"
@@ -197,6 +198,18 @@ let cases: [TestCase] = [
         </div>
         """,
         check: "(() => { const v = \(visible); return v('#feed') && !v('#ad') && v('#friend'); })()"
+    ),
+    TestCase(
+        name: "Facebook (real m.facebook.com markup): bare <span>Реклама</span> ad collapsed, group post kept",
+        url: "https://m.facebook.com/",
+        html: """
+        <div data-dcm-id="1" data-tracking-duration-id="13" data-mcomponent="MContainer" id="group" style="height:255px"><div dir="auto"><span>Free stuff in Prague</span></div></div>
+        <div data-dcm-id="1" data-tracking-duration-id="8" data-mcomponent="MContainer" id="ad" style="height:764px">
+          <div data-mcomponent="TextArea"><div dir="auto" class="native-text"><span class="rtl-ignore f2 a" role="link">Odon dentální hygiena</span></div></div>
+          <div data-mcomponent="TextArea"><div dir="auto" class="native-text"><span class="f5">Реклама</span><span>·</span></div></div>
+        </div>
+        """,
+        check: "(() => { const v = \(visible); const ad = document.getElementById('ad'); return v('#group') && !v('#ad') && ad.hasAttribute('data-unreel-collapsed') && ad.getAttribute('data-unreel-label') === 'Hidden by Unreel' && ad.getBoundingClientRect().height <= 32; })()"
     ),
     TestCase(
         name: "YouTube: Shorts tab and shelf hidden, regular video kept",

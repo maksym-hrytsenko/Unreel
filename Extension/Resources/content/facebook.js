@@ -45,6 +45,20 @@
   const isMessagePath = (path) => /^\/(messages|t)(\/|$)/i.test(path);
   const isHomePath = (path) => path === "/" || /^\/home\.php$/i.test(path);
 
+  // The mobile feed loads the next page only on scroll. When most posts are collapsed, the page may
+  // be too short to scroll, so nudge the scroll position while the end of the feed is on screen.
+  let lastNudge = 0;
+  function nudgeFeedLoading() {
+    const now = Date.now();
+    if (now - lastNudge < 1500) return;
+    const doc = document.scrollingElement || document.documentElement;
+    if (doc.scrollHeight - (window.scrollY + window.innerHeight) > window.innerHeight * 0.5) return;
+    lastNudge = now;
+    window.scrollBy(0, 1);
+    window.scrollBy(0, -1);
+    window.dispatchEvent(new Event("scroll"));
+  }
+
   const textOf = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
 
   globalThis.Unreel.register({
@@ -85,7 +99,7 @@
       reelSelector: `${REEL_LINK}, a[href*="fb.watch"], a[href*="instagram.com/reel/"], a[href*="l.facebook.com"][href*="reel"]`,
     },
 
-    sweep(rules, hide) {
+    sweep(rules, hide, { collapse }) {
       document.querySelectorAll('h2, h3, h4, span[dir="auto"], [role="heading"]').forEach((heading) => {
         if (heading.children.length > 3) return;
         const text = textOf(heading);
@@ -93,7 +107,7 @@
         const isSuggestion = rules.followingFeedOnly && (SUGGESTION_TITLES.includes(text) || AD_LABELS.includes(text));
         if (!isReels && !isSuggestion) return;
         const unit = postOf(heading);
-        if (unit) hide(unit);
+        if (unit) collapse(unit);
       });
 
       // "Open app" banner pushing to the native app.
@@ -102,23 +116,25 @@
       });
 
       if (!isHomePath(location.pathname)) return;
+      nudgeFeedLoading();
 
       // Ads: "Sponsored" is often split into single letters, so also look for ad-only signals.
       if (rules.followingFeedOnly) {
         document.querySelectorAll('a[href*="/ads/"], a[href*="ad_id="], [aria-label="Sponsored"], [aria-label="Реклама"], [aria-label="Спонсоровано"]')
-          .forEach((el) => { const unit = postOf(el); if (unit) hide(unit); });
+          .forEach((el) => { const unit = postOf(el); if (unit) collapse(unit); });
         document.querySelectorAll('a[role="button"], div[role="button"], button, a[href*="l.facebook.com/l.php"]').forEach((el) => {
           if (el.children.length > 3 || !AD_CTA_LABELS.includes(textOf(el))) return;
           const unit = postOf(el);
-          if (unit) hide(unit);
+          if (unit) collapse(unit);
         });
         // Letters of "Sponsored" rendered as separate spans inside the post header.
-        document.querySelectorAll(FEED_UNITS.join(", ")).forEach((unit) => {
-          // Only individual posts: a wrapper would match the label of the first post inside it.
-          if (!isSinglePost(unit) || unit.querySelector(FEED_UNITS.join(", "))) return;
-          const header = unit.querySelector("h2, h3, h4, header, span[dir='auto']")?.parentElement;
-          const squashed = (header ? header.textContent : "").replace(/[\s·•]/g, "").toLowerCase();
-          if (/sponsored|реклама|спонсоровано|спонсорская/.test(squashed)) hide(unit);
+        // The label is a bare <span> next to the author ("Реклама"), sometimes split into letters.
+        document.querySelectorAll("span, div[dir='auto']").forEach((el) => {
+          if (el.children.length > 12) return;
+          const squashed = (el.textContent || "").replace(/[\s·•]/g, "").toLowerCase();
+          if (squashed.length > 16 || !/^(sponsored|реклама|спонсоровано|спонсорская|спонсорованареклама)$/.test(squashed)) return;
+          const unit = postOf(el);
+          if (unit && !unit.querySelector(FEED_UNITS.join(", "))) collapse(unit);
         });
       }
 
@@ -127,7 +143,7 @@
         document.querySelectorAll('button, a, div[role="button"], span[role="button"], [data-action-id]').forEach((el) => {
           if (el.children.length > 3 || !FOLLOW_LABELS.includes(textOf(el))) return;
           const unit = postOf(el);
-          if (unit) hide(unit);
+          if (unit) collapse(unit);
         });
       }
 
@@ -138,10 +154,7 @@
           const portrait = (video.videoHeight > video.videoWidth * 1.1) || (rect.width > 0 && rect.height > rect.width * 1.1);
           if (!portrait) return;
           const unit = postOf(video);
-          if (unit) {
-            try { video.pause(); } catch (_) {}
-            hide(unit);
-          }
+          if (unit) collapse(unit);
         });
       }
     },

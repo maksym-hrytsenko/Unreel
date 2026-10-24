@@ -122,6 +122,14 @@ Unreel/
 - Початкова сторінка у Swift: `Platform.homeURL(rules:filtering:)`.
 - Тести фільтра: `swift tools/test_filters.swift` (11 сценаріїв у WKWebView на фікстурах під реальними адресами).
 
+## Приховати, згорнути чи закрити
+
+| Дія | Атрибут | Де | Чому |
+|---|---|---|---|
+| Приховати (`display:none`) | `data-unreel-hidden` | Кнопки, полиці, Instagram-пости | Звичайний випадок |
+| Згорнути в рядок «Приховано Unreel» | `data-unreel-collapsed` | Пости в стрічці Facebook | Віртуальний список m.facebook.com вантажить нові пости лише під час гортання; повне видалення зупиняло стрічку. Плюс `nudgeFeedLoading()` |
+| Закрити відео плашкою | `data-unreel-video-covered` + `[data-unreel-cover]` | Вбудовані плеєри рілсів (Direct, сторіс) | `<video>` не підтримує `::after`, тому плашка — сусідній елемент |
+
 ## Мова та оформлення
 
 - `AppLanguage`: `system | en | uk | ru`. `Localizer` бере рядки з відповідного `*.lproj`-бандла, тож мова змінюється без перезапуску. `RootView` має `.id(model.language)`, тому все дерево перебудовується. Обраний код (`en/uk/ru`) пишеться в App Group, щоб розширення й екран блокування в JS говорили тією самою мовою (`content/i18n.js`).
