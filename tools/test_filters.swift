@@ -212,6 +212,19 @@ let cases: [TestCase] = [
         check: "(() => { const v = \(visible); const ad = document.getElementById('ad'); return v('#group') && !v('#ad') && ad.hasAttribute('data-unreel-collapsed') && ad.getAttribute('data-unreel-label') === 'Hidden by Unreel' && ad.getBoundingClientRect().height <= 32; })()"
     ),
     TestCase(
+        name: "Facebook: recycled post container is re-checked when its content changes",
+        url: "https://m.facebook.com/",
+        html: #"<div data-tracking-duration-id="1" id="slot" style="height:600px"><div dir="auto"><span class="f5">Реклама</span></div><p>ad</p></div>"#,
+        check: """
+        new Promise((resolve) => {
+          const slot = document.getElementById('slot');
+          const wasCollapsed = slot.hasAttribute('data-unreel-collapsed');
+          slot.innerHTML = '<div dir="auto"><span>Ann</span></div><p>friend post</p>';
+          setTimeout(() => resolve(wasCollapsed && !slot.hasAttribute('data-unreel-collapsed')), 600);
+        })
+        """
+    ),
+    TestCase(
         name: "YouTube: Shorts tab and shelf hidden, regular video kept",
         url: "https://m.youtube.com/",
         html: """
@@ -262,7 +275,8 @@ final class Runner: NSObject, WKNavigationDelegate {
             report(test, passed: redirectedTo?.hasPrefix(expected) == true, detail: "redirected to \(redirectedTo ?? "nothing")")
             return
         }
-        webView.evaluateJavaScript(test.check ?? "false", in: nil, in: .defaultClient) { [weak self] result in
+        // callAsyncJavaScript awaits checks that return a Promise.
+        webView.callAsyncJavaScript("return await (\(test.check ?? "false"));", arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
             MainActor.assumeIsolated {
                 switch result {
                 case .success(let value): self?.report(test, passed: (value as? Bool) == true, detail: "returned \(String(describing: value))")

@@ -151,6 +151,7 @@
   function sweep() {
     sweepTimer = null;
     if (!rules.enabled) return;
+    releaseRecycled();
     applyStyle();
     hideByLabels();
     blockReelsInMessages();
@@ -239,11 +240,32 @@
     if (!el || el.hasAttribute("data-unreel-collapsed")) return;
     el.setAttribute("data-unreel-collapsed", "");
     el.setAttribute("data-unreel-label", tr("postCollapsed"));
+    el.setAttribute("data-unreel-signature", signatureOf(el));
     el.querySelectorAll("video").forEach(stopVideo);
   }
 
   function markHidden(el) {
-    if (el && !el.hasAttribute("data-unreel-hidden")) el.setAttribute("data-unreel-hidden", "");
+    if (!el || el.hasAttribute("data-unreel-hidden")) return;
+    el.setAttribute("data-unreel-hidden", "");
+    el.setAttribute("data-unreel-signature", signatureOf(el));
+  }
+
+  // Virtualized feeds (m.facebook.com, Instagram) reuse the same element for a different post while
+  // scrolling. A short fingerprint of the content tells whether a marked element still holds what we hid.
+  function signatureOf(el) {
+    const text = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    const image = el.querySelector("img, video");
+    return `${text}|${image ? (image.currentSrc || image.src || "").slice(-60) : ""}`;
+  }
+
+  // Un-marks elements whose content changed, so they are judged again by this sweep.
+  function releaseRecycled() {
+    document.querySelectorAll("[data-unreel-signature]").forEach((el) => {
+      if (el.getAttribute("data-unreel-signature") === signatureOf(el)) return;
+      el.removeAttribute("data-unreel-hidden");
+      el.removeAttribute("data-unreel-collapsed");
+      el.removeAttribute("data-unreel-signature");
+    });
   }
 
   function scheduleSweep() {
