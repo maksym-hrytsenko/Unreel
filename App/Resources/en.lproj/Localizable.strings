@@ -61,8 +61,8 @@
 "guide.nativeApps.title" = "Remove the button in the original apps";
 "guide.nativeApps.intro" = "Apps can't change other apps on iOS, but Facebook and YouTube have their own settings for this. Instagram doesn't.";
 "guide.nativeApps.facebook.step1" = "Open **Facebook** → **Menu** (☰) → **Settings & privacy** → **Settings**.";
-"guide.nativeApps.facebook.step2" = "**Preferences** → **Customize the bar** (Tab bar) → **Reels** / **Video** → **Hide**.";
-"guide.nativeApps.facebook.step3" = "Faster: press and hold the Reels button in the bar → **Remove from bar**. Result: the button disappears; reels in the feed remain — use Facebook in Unreel for a clean feed.";
+"guide.nativeApps.facebook.step2" = "**Preferences** → **Tab bar** → find **Video** (the play icon) → turn it off / **Hide**. If Video has no switch there, your Facebook version doesn't allow hiding it.";
+"guide.nativeApps.facebook.step3" = "Or press and hold the Video icon in the bottom bar → **Remove from tab bar** (if offered). Reels in the feed remain — use Facebook in Unreel for a clean feed.";
 "guide.nativeApps.youtube.step1" = "Open **YouTube** → your profile → **Settings** (⚙︎) → **General**.";
 "guide.nativeApps.youtube.step2" = "**Time management** → **Shorts feed limit** → set **0 minutes**.";
 "guide.nativeApps.youtube.step3" = "Shorts disappear from Home and the feed stops right away. It's a soft limit: the Shorts button may stay and the reminder can be dismissed. For no button at all, use YouTube in Unreel.";
