@@ -10,7 +10,9 @@
     hideTab: true,
     hideInFeed: true,
     blockPages: true,
-    hideExplore: false,
+    hideExplore: true,
+    blockInMessages: true,
+    followingFeedOnly: true,
     shortsAsRegularVideo: false,
   };
 
@@ -18,6 +20,7 @@
   const OVERLAY_ID = "unreel-block-screen";
   const STORAGE_KEY = "unreelSettings";
   const URL_POLL_MS = 400;
+  const REDIRECT_GUARD_MS = 10000;
   const SWEEP_DELAY_MS = 150;
 
   // ---------- Environment bridge ----------
@@ -71,16 +74,33 @@
   let language = null;
 
   const tr = (key) => globalThis.UnreelI18n.t(language, key, { name: platform.shortFormName });
-  const mergeRules = (settings) => ({ ...DEFAULT_RULES, ...((settings && platform && settings[platform.id]) || {}) });
+  function mergeRules(settings) {
+    const merged = { ...DEFAULT_RULES, ...((settings && platform && settings[platform.id]) || {}) };
+    // Master switch from the app: protection off means no filtering at all.
+    if (settings && settings.protectionEnabled === false) merged.enabled = false;
+    return merged;
+  }
 
   // ---------- CSS layer ----------
 
   const BASE_CSS = `
     [data-unreel-hidden] { display: none !important; }
+    [data-unreel-reel-blocked] {
+      position: relative !important; display: block !important; min-width: 180px; min-height: 48px;
+      pointer-events: none !important;
+    }
+    [data-unreel-reel-blocked] > * { visibility: hidden !important; }
+    [data-unreel-reel-blocked] video { display: none !important; }
+    [data-unreel-reel-blocked]::after {
+      content: attr(data-unreel-label); visibility: visible; position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px;
+      border-radius: 14px; background: rgba(128, 128, 128, 0.16); color: inherit;
+      font: 600 14px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center;
+    }
   `;
 
   function applyStyle() {
-    const css = rules.enabled ? BASE_CSS + platform.css(rules) : "";
+    const css = rules.enabled ? BASE_CSS + platform.css(rules, location.pathname) : "";
     let style = document.getElementById(STYLE_ID);
     if (!style) {
       style = document.createElement("style");
@@ -116,6 +136,7 @@
     if (!rules.enabled) return;
     applyStyle();
     hideByLabels();
+    blockReelsInMessages();
     if (platform.sweep) {
       try {
         platform.sweep(rules, markHidden);
@@ -123,6 +144,27 @@
         // A broken platform sweep must not break the page.
       }
     }
+  }
+
+  // Replaces shared reels in Direct / Messenger with a neutral placeholder.
+  function blockReelsInMessages() {
+    if (!rules.blockInMessages || !platform.messages || !platform.messages.isMessagePath(location.pathname)) return;
+    const label = tr("reelBlocked");
+    document.querySelectorAll(platform.messages.reelSelector).forEach((el) => {
+      if (!el.hasAttribute("data-unreel-reel-blocked")) {
+        el.setAttribute("data-unreel-reel-blocked", "");
+        el.setAttribute("data-unreel-label", label);
+        el.setAttribute("aria-label", label);
+        el.setAttribute("tabindex", "-1");
+      }
+      el.querySelectorAll("video").forEach((video) => {
+        try {
+          video.muted = true;
+          video.removeAttribute("autoplay");
+          if (!video.paused) video.pause();
+        } catch (_) {}
+      });
+    });
   }
 
   function markHidden(el) {
@@ -207,6 +249,8 @@
     const path = location.pathname;
     if (!force && path === lastPath) return;
     lastPath = path;
+    // Some CSS rules depend on the page (e.g. reels in messages get a placeholder instead of being hidden).
+    applyStyle();
 
     if (!rules.enabled) {
       hideBlockScreen();
@@ -214,17 +258,31 @@
     }
     if (platform.redirect) {
       const target = platform.redirect(location, rules);
-      if (target && target !== location.href) {
+      if (target && target !== location.href && !recentlyRedirectedTo(target)) {
         location.replace(target);
         return;
       }
     }
-    if (rules.blockPages && platform.isBlockedPath(path)) {
+    if (rules.blockPages && platform.isBlockedPath(path, rules)) {
       if (!document.getElementById(OVERLAY_ID)) bridge.recordBlocked(1);
       showBlockScreen();
     } else {
       hideBlockScreen();
     }
+  }
+
+  // Protects against redirect loops if a site rewrites the URL we redirected to:
+  // at most 3 redirects to the same target within REDIRECT_GUARD_MS.
+  function recentlyRedirectedTo(target) {
+    const key = "unreelRedirects";
+    try {
+      const now = Date.now();
+      const history = JSON.parse(sessionStorage.getItem(key) || "[]").filter((r) => now - r.at < REDIRECT_GUARD_MS);
+      if (history.filter((r) => r.target === target).length >= 3) return true;
+      history.push({ target, at: now });
+      sessionStorage.setItem(key, JSON.stringify(history));
+    } catch (_) {}
+    return false;
   }
 
   // Stop clicks on short-form links before the SPA router handles them.
@@ -240,7 +298,7 @@
     }
     if (!platform.hosts.some((h) => url.hostname === h || url.hostname.endsWith("." + h))) return;
     if (platform.redirect && platform.redirect(url, rules)) return; // Let redirect handle it after navigation.
-    if (!platform.isBlockedPath(url.pathname)) return;
+    if (!platform.isBlockedPath(url.pathname, rules)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     bridge.recordBlocked(1);

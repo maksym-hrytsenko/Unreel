@@ -1,4 +1,4 @@
-// Facebook rules for Unreel (www.facebook.com and m.facebook.com).
+// Facebook rules for Unreel (www.facebook.com, m.facebook.com and Messenger on the web).
 "use strict";
 
 (() => {
@@ -6,14 +6,25 @@
   const FEED_UNIT = '[data-pagelet^="FeedUnit"], div[role="article"], [data-tracking-duration-id], div[data-mcomponent="MContainer"]';
   // Headings of the Reels carousel in the feed (English / Ukrainian / Russian UI).
   const CAROUSEL_TITLES = ["reels", "reels and short videos", "reels і короткі відео", "reels та короткі відео", "reels и короткие видео", "рілси"];
+  // Recommendation units and ads.
+  const SUGGESTION_TITLES = [
+    "suggested for you", "people you may know", "suggested groups", "suggested pages",
+    "рекомендовано для вас", "люди, яких ви можете знати", "рекомендовані групи",
+    "рекомендации для вас", "люди, которых вы можете знать", "рекомендуемые группы",
+  ];
+  const AD_LABELS = ["sponsored", "реклама", "спонсоровано", "спонсорская реклама"];
+  const isMessagePath = (path) => /^\/(messages|t)(\/|$)/i.test(path);
+  const isHomePath = (path) => path === "/" || /^\/home\.php$/i.test(path);
+
+  const textOf = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
 
   globalThis.Unreel.register({
     id: "facebook",
-    hosts: ["facebook.com"],
+    hosts: ["facebook.com", "messenger.com"],
     shortFormName: "Reels",
     homePath: "/",
 
-    css(rules) {
+    css(rules, path) {
       const parts = [];
       if (rules.hideTab) {
         parts.push(`
@@ -23,7 +34,7 @@
           { display: none !important; }
         `);
       }
-      if (rules.hideInFeed) {
+      if (rules.hideInFeed && !isMessagePath(path)) {
         parts.push(`
           div[role="article"]:has(${REEL_LINK}),
           [data-pagelet^="FeedUnit"]:has(${REEL_LINK}),
@@ -40,12 +51,18 @@
       container: null,
     },
 
-    // Hide the "Reels and short videos" carousel, which has no stable selector.
+    messages: {
+      isMessagePath,
+      reelSelector: `${REEL_LINK}, a[href*="fb.watch"], a[href*="instagram.com/reel/"], a[href*="l.facebook.com"][href*="reel"]`,
+    },
+
     sweep(rules, hide) {
-      if (!rules.hideInFeed) return;
-      document.querySelectorAll('h2, h3, span[dir="auto"], [role="heading"]').forEach((heading) => {
-        const text = (heading.textContent || "").trim().toLowerCase();
-        if (!CAROUSEL_TITLES.includes(text)) return;
+      document.querySelectorAll('h2, h3, h4, span[dir="auto"], [role="heading"]').forEach((heading) => {
+        if (heading.children.length > 3) return;
+        const text = textOf(heading);
+        const isReels = rules.hideInFeed && CAROUSEL_TITLES.includes(text);
+        const isSuggestion = rules.followingFeedOnly && (SUGGESTION_TITLES.includes(text) || AD_LABELS.includes(text));
+        if (!isReels && !isSuggestion) return;
         const unit = heading.closest(FEED_UNIT);
         if (unit) hide(unit);
       });
@@ -53,6 +70,14 @@
 
     isBlockedPath(path) {
       return /(^|\/)reels?(\/|$)/i.test(path);
+    },
+
+    redirect(url, rules) {
+      // Home → "Most recent" chronological feed.
+      if (rules.followingFeedOnly && isHomePath(url.pathname) && !/sk=h_chr/.test(url.search) && url.hostname.endsWith("facebook.com")) {
+        return `${url.origin}/home.php?sk=h_chr`;
+      }
+      return null;
     },
   });
 })();

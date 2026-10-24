@@ -3,6 +3,17 @@
 
 (() => {
   const REEL_LINK = 'a[href^="/reel/"], a[href*="/reel/"], a[href^="/reels/"]';
+  const isMessagePath = (path) => /^\/direct(\/|$)/i.test(path);
+
+  // Labels of recommendation blocks and ads (English / Ukrainian / Russian UI).
+  const SUGGESTION_TITLES = [
+    "suggested for you", "suggested posts", "suggested reels", "suggestions for you",
+    "рекомендації для вас", "рекомендовані дописи", "рекомендовано для вас",
+    "рекомендации для вас", "рекомендуемые публикации", "рекомендуемые",
+  ];
+  const AD_LABELS = ["sponsored", "реклама", "спонсорована реклама", "спонсорский контент"];
+
+  const textOf = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
 
   globalThis.Unreel.register({
     id: "instagram",
@@ -10,7 +21,7 @@
     shortFormName: "Reels",
     homePath: "/",
 
-    css(rules) {
+    css(rules, path) {
       const parts = [];
       if (rules.hideTab) {
         parts.push(`
@@ -19,7 +30,8 @@
           { display: none !important; }
         `);
       }
-      if (rules.hideInFeed) {
+      // In Direct, shared reels get a placeholder (see `messages`) instead of disappearing.
+      if (rules.hideInFeed && !isMessagePath(path)) {
         parts.push(`
           article:has(${REEL_LINK}),
           main a[href*="/reel/"],
@@ -27,8 +39,9 @@
           { display: none !important; }
         `);
       }
-      if (rules.hideExplore) {
-        parts.push(`a[href="/explore/"], a[href^="/explore/?"] { display: none !important; }`);
+      if (rules.followingFeedOnly) {
+        // Home feed tabs ("For you" / "Following") – keep only Following.
+        parts.push(`a[href="/?variant=home"], a[href="/?variant=for_you"] { display: none !important; }`);
       }
       return parts.join("\n");
     },
@@ -39,9 +52,42 @@
       container: null,
     },
 
-    // `/reels/`, `/reel/ID`, `/username/reels/`, `/username/reel/ID`
-    isBlockedPath(path) {
-      return /(^|\/)reels?(\/|$)/i.test(path);
+    messages: {
+      isMessagePath,
+      reelSelector: `${REEL_LINK}, a[href*="instagram.com/reel/"]`,
+    },
+
+    sweep(rules, hide) {
+      if (!rules.followingFeedOnly) return;
+      // Recommendation carousels and "Suggested for you" sections.
+      document.querySelectorAll('span, h2, h3, h4, div[role="heading"]').forEach((el) => {
+        if (el.children.length > 2) return;
+        const text = textOf(el);
+        if (SUGGESTION_TITLES.includes(text)) {
+          hide(el.closest("article") || el.closest('div[role="presentation"]') || el.parentElement?.parentElement?.parentElement);
+        } else if (AD_LABELS.includes(text)) {
+          const post = el.closest("article");
+          if (post) hide(post);
+        }
+      });
+    },
+
+    // `/reels/`, `/reel/ID`, `/username/reels/`; Explore grid when `hideExplore`.
+    isBlockedPath(path, rules) {
+      if (/(^|\/)reels?(\/|$)/i.test(path)) return true;
+      return !!(rules && rules.hideExplore && /^\/explore\/?$/i.test(path));
+    },
+
+    redirect(url, rules) {
+      // Home → chronological "Following" feed.
+      if (rules.followingFeedOnly && url.pathname === "/" && !/variant=following/.test(url.search)) {
+        return `${url.origin}/?variant=following`;
+      }
+      // Explore grid → search page (search stays usable).
+      if (rules.hideExplore && /^\/explore\/?$/i.test(url.pathname)) {
+        return `${url.origin}/explore/search/`;
+      }
+      return null;
     },
   });
 })();

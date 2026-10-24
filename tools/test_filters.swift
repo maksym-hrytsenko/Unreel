@@ -1,0 +1,194 @@
+#!/usr/bin/env swift
+// Functional tests for the JS filter: loads HTML fixtures under real platform URLs in a WKWebView,
+// injects the filter exactly like the app does and checks the resulting DOM / redirects.
+// Usage: swift tools/test_filters.swift
+
+import AppKit
+import WebKit
+
+let root = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().deletingLastPathComponent()
+let contentDir = root.appendingPathComponent("Extension/Resources/content")
+let scripts = ["i18n", "core", "instagram", "facebook", "youtube"].map {
+    try! String(contentsOf: contentDir.appendingPathComponent("\($0).js"), encoding: .utf8)
+}
+
+struct TestCase {
+    let name: String
+    let url: String
+    let html: String
+    var settings = #"{"language":"en"}"#
+    /// JS expression evaluated after the filter ran; must return `true`.
+    var check: String?
+    /// Expected URL the filter redirects to (prefix match).
+    var expectedRedirect: String?
+}
+
+let visible = "(s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; }"
+
+let cases: [TestCase] = [
+    TestCase(
+        name: "Instagram: reel shared in Direct becomes a placeholder, other messages untouched",
+        url: "https://www.instagram.com/direct/t/123/",
+        html: #"<main><div><a id="reel" href="/reel/ABC/"><img><video autoplay></video></a></div><div><a id="post" href="/p/XYZ/">post</a></div></main>"#,
+        check: """
+        (() => { const v = \(visible); const r = document.getElementById('reel');
+          return r.hasAttribute('data-unreel-reel-blocked') && r.getAttribute('data-unreel-label') === '🚫 Reel blocked'
+            && v('#reel') && v('#post') && !document.getElementById('post').hasAttribute('data-unreel-reel-blocked'); })()
+        """
+    ),
+    TestCase(
+        name: "Instagram: placeholder text follows the app language (uk)",
+        url: "https://www.instagram.com/direct/t/123/",
+        html: #"<main><a id="reel" href="/reel/ABC/">x</a></main>"#,
+        settings: #"{"language":"uk"}"#,
+        check: "document.getElementById('reel').getAttribute('data-unreel-label') === '🚫 Рілс заблоковано'"
+    ),
+    TestCase(
+        name: "Instagram: following feed hides reels, suggestions, ads and the Reels button",
+        url: "https://www.instagram.com/?variant=following",
+        html: """
+        <main><article id="reelpost"><a href="/reel/1/">r</a></article><article id="post"><a href="/p/2/">p</a></article>
+        <article id="sugg"><div><span>Suggested for you</span></div></article><article id="ad"><span>Sponsored</span><a href="/p/3/">x</a></article></main>
+        <nav><a id="reelsTab" href="/reels/">Reels</a><a id="search" href="/explore/">Search</a><a id="direct" href="/direct/inbox/">DM</a></nav>
+        """,
+        check: """
+        (() => { const v = \(visible);
+          return !v('#reelpost') && v('#post') && !v('#sugg') && !v('#ad') && !v('#reelsTab') && v('#search') && v('#direct'); })()
+        """
+    ),
+    TestCase(
+        name: "Instagram: protection off shows everything",
+        url: "https://www.instagram.com/?variant=following",
+        html: #"<main><article id="reelpost"><a href="/reel/1/">r</a></article></main><nav><a id="reelsTab" href="/reels/">Reels</a></nav>"#,
+        settings: #"{"language":"en","protectionEnabled":false}"#,
+        check: "(() => { const v = \(visible); return v('#reelpost') && v('#reelsTab'); })()"
+    ),
+    TestCase(
+        name: "Instagram: home redirects to the Following feed",
+        url: "https://www.instagram.com/",
+        html: "<main>feed</main>",
+        expectedRedirect: "https://www.instagram.com/?variant=following"
+    ),
+    TestCase(
+        name: "Instagram: Explore grid redirects to search",
+        url: "https://www.instagram.com/explore/",
+        html: "<main>grid</main>",
+        expectedRedirect: "https://www.instagram.com/explore/search/"
+    ),
+    TestCase(
+        name: "Instagram: Following redirect off when the rule is off",
+        url: "https://www.instagram.com/",
+        html: #"<main id="m">feed</main>"#,
+        settings: #"{"language":"en","instagram":{"followingFeedOnly":false}}"#,
+        check: "document.getElementById('m') !== null && location.pathname === '/'"
+    ),
+    TestCase(
+        name: "Facebook: reel in Messenger thread becomes a placeholder",
+        url: "https://www.facebook.com/messages/t/42/",
+        html: #"<div role="main"><a id="reel" href="https://www.facebook.com/reel/987/">reel</a><a id="photo" href="/photo/?fbid=1">photo</a></div>"#,
+        check: "document.getElementById('reel').hasAttribute('data-unreel-reel-blocked') && !document.getElementById('photo').hasAttribute('data-unreel-reel-blocked')"
+    ),
+    TestCase(
+        name: "Facebook: home redirects to Most recent",
+        url: "https://m.facebook.com/",
+        html: "<div>feed</div>",
+        expectedRedirect: "https://m.facebook.com/home.php?sk=h_chr"
+    ),
+    TestCase(
+        name: "Facebook: suggestions, ads and reels carousel hidden in the feed",
+        url: "https://m.facebook.com/home.php?sk=h_chr",
+        html: """
+        <div role="article" id="friend"><span dir="auto">Ann posted</span></div>
+        <div role="article" id="pymk"><h3>People you may know</h3></div>
+        <div role="article" id="ad"><span dir="auto">Sponsored</span></div>
+        <div role="article" id="reels"><span dir="auto">Reels and short videos</span></div>
+        """,
+        check: "(() => { const v = \(visible); return v('#friend') && !v('#pymk') && !v('#ad') && !v('#reels'); })()"
+    ),
+    TestCase(
+        name: "YouTube: Shorts tab and shelf hidden, regular video kept",
+        url: "https://m.youtube.com/",
+        html: """
+        <ytm-pivot-bar-renderer><ytm-pivot-bar-item-renderer id="home"><div class="pivot-home"></div>Home</ytm-pivot-bar-item-renderer>
+        <ytm-pivot-bar-item-renderer id="shorts"><div class="pivot-shorts"></div>Shorts</ytm-pivot-bar-item-renderer></ytm-pivot-bar-renderer>
+        <ytm-reel-shelf-renderer id="shelf">s</ytm-reel-shelf-renderer>
+        <ytm-video-with-context-renderer id="video"><a href="/watch?v=1">v</a></ytm-video-with-context-renderer>
+        """,
+        check: "(() => { const v = \(visible); return v('#home') && !v('#shorts') && !v('#shelf') && v('#video'); })()"
+    ),
+]
+
+@MainActor
+final class Runner: NSObject, WKNavigationDelegate {
+    private var index = 0
+    private var failures = 0
+    private var webView: WKWebView!
+    private var redirectedTo: String?
+    private var loaded = false
+
+    func start() { next() }
+
+    private func next() {
+        guard index < cases.count else {
+            print(failures == 0 ? "\n✅ All \(cases.count) filter tests passed" : "\n❌ \(failures) of \(cases.count) failed")
+            exit(failures == 0 ? 0 : 1)
+        }
+        let test = cases[index]
+        redirectedTo = nil
+        loaded = false
+
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let controller = configuration.userContentController
+        let bridge = "globalThis.__UNREEL_BRIDGE__ = { settings: \(test.settings) };"
+        for source in [bridge] + scripts {
+            controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        }
+        webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        webView.navigationDelegate = self
+        webView.loadHTMLString("<!doctype html><html><head></head><body>\(test.html)</body></html>", baseURL: URL(string: test.url)!)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.evaluate(test) }
+    }
+
+    private func evaluate(_ test: TestCase) {
+        if let expected = test.expectedRedirect {
+            report(test, passed: redirectedTo?.hasPrefix(expected) == true, detail: "redirected to \(redirectedTo ?? "nothing")")
+            return
+        }
+        webView.evaluateJavaScript(test.check ?? "false", in: nil, in: .defaultClient) { [weak self] result in
+            MainActor.assumeIsolated {
+                switch result {
+                case .success(let value): self?.report(test, passed: (value as? Bool) == true, detail: "returned \(String(describing: value))")
+                case .failure(let error): self?.report(test, passed: false, detail: "\(error)")
+                }
+            }
+        }
+    }
+
+    private func report(_ test: TestCase, passed: Bool, detail: String) {
+        print("\(passed ? "✓" : "✗") \(test.name)\(passed ? "" : " — \(detail)")")
+        if !passed { failures += 1 }
+        index += 1
+        next()
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        // The fixture itself loads as about:blank-ish HTML; any later main-frame navigation is a filter redirect.
+        if loaded, navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url?.absoluteString {
+            redirectedTo = url
+            return .cancel
+        }
+        loaded = true
+        return .allow
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)
+MainActor.assumeIsolated {
+    let runner = Runner()
+    runner.start()
+    objc_setAssociatedObject(app, "runner", runner, .OBJC_ASSOCIATION_RETAIN)
+}
+app.run()
