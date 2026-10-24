@@ -109,6 +109,11 @@ final class PlatformSession: NSObject {
         reloadHome()
     }
 
+    func load(_ url: URL) {
+        hasLoaded = true
+        webView.load(URLRequest(url: url))
+    }
+
     func reloadHome() {
         hasLoaded = true
         webView.load(URLRequest(url: platform.homeURL))
@@ -196,7 +201,11 @@ extension PlatformSession: WKNavigationDelegate {
                 }
                 if rules.blockPages {
                     notifyBlocked()
-                    if webView.url == nil { reloadHome() }
+                    // Nothing on screen yet (e.g. opened from a link): show the platform home instead of a blank page.
+                    // Must be deferred: loading inside the policy decision is dropped.
+                    if webView.url == nil || webView.url?.path == url.path {
+                        DispatchQueue.main.async { [weak self] in self?.reloadHome() }
+                    }
                     return .cancel
                 }
             }

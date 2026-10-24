@@ -72,7 +72,14 @@ final class AppModel {
         #if DEBUG
         // Launch argument for UI checks: `-UnreelDebugOpen youtube`
         if let raw = defaults.string(forKey: "UnreelDebugOpen"), let platform = Platform(rawValue: raw) {
+            if defaults.object(forKey: "UnreelDebugShortsAsVideo") != nil {
+                self.settings.youtube.shortsAsRegularVideo = defaults.bool(forKey: "UnreelDebugShortsAsVideo")
+            }
             open(platform)
+            // `-UnreelDebugURL https://m.youtube.com/shorts/<id>` loads a specific page in that platform view.
+            if let raw = defaults.string(forKey: "UnreelDebugURL"), let url = URL(string: raw) {
+                platforms.session(for: platform).load(url)
+            }
         }
         #endif
     }
