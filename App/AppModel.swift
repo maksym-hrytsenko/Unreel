@@ -52,6 +52,13 @@ final class AppModel {
         hasCompletedOnboarding = UserDefaults.standard.bool(forKey: Self.onboardingKey)
         browser = BrowserSessions(settings: settings)
         browser.onBlocked = { [weak self] count in self?.recordBlocked(count: count) }
+
+        #if DEBUG
+        // Launch argument for UI checks: `-UnreelDebugOpen youtube`
+        if let raw = UserDefaults.standard.string(forKey: "UnreelDebugOpen"), let platform = Platform(rawValue: raw) {
+            open(platform)
+        }
+        #endif
     }
 
     /// Pulls changes made by the Safari extension (popup toggles, stats, heartbeat).

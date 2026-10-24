@@ -48,13 +48,14 @@ struct BrowserScreen: View {
                     model.browserPlatform = platform
                 } label: {
                     HStack(spacing: 6) {
-                        PlatformIcon(platform: platform, size: 20)
+                        PlatformIcon(platform: platform, size: 18)
                         Text(platform.displayName)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.footnote.weight(.semibold))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
                     .frame(maxWidth: .infinity)
                     .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
                     .background(isSelected ? Theme.surfaceElevated : .clear, in: Capsule())

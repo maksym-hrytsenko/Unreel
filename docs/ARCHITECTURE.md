@@ -48,7 +48,7 @@ Unreel/
 ├── Extension/               # Таргет Safari Web Extension
 │   ├── SafariWebExtensionHandler.swift
 │   └── Resources/
-│       ├── manifest.json
+│       ├── manifest.json        # копіюються в корінь .appex
 │       ├── background.js
 │       ├── content/         # core.js + instagram.js / facebook.js / youtube.js
 │       ├── popup/           # Спливне вікно розширення
