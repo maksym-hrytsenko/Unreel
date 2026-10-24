@@ -34,6 +34,17 @@ _Доповнено 24.10.2026 після відгуку: потрібно, що
 
 Висновок: в оригінальних Instagram і Facebook кнопку не прибрати ніяк, крім модифікованого IPA (див. 3.6). Тому для Instagram найкращий робочий варіант — **власний вигляд Instagram без кнопки Reels** (див. 3.3). Так працюють SocialLite, Dull, UNDOOMED ([SocialLite](https://apps.apple.com/us/app/socialliteapp/id6757661674), [No Reel For Instagram](https://apps.apple.com/us/app/no-reel-for-instagram/id6752605548)).
 
+### 2.1 Як влаштований SocialLite (перевірено 24.10.2026)
+Користувач наводив SocialLite як приклад «Instagram без кнопки Reels». Розробник прямо описує механізм:
+- «uses web views to load the mobile versions of social media platforms» і «hides the short-form content sections using CSS rules» ([sociallite.app/is-sociallite-legit](https://sociallite.app/is-sociallite-legit/));
+- доступ «through an embedded web browser», «stores login sessions locally on your device» ([Terms](https://sociallite.app/terms/));
+- додатково, за release notes 2.0: Screen Time «App Shielding» оригінальних застосунків, перенаправлення в SocialLite, «Post Mode» (тимчасове розблокування на 10 хв). Для цього потрібні платний акаунт і entitlement FamilyControls.
+
+Це **не** оригінальний застосунок Instagram, а його мобільна вебверсія, яка візуально майже не відрізняється. Unreel використовує той самий механізм (WKWebView + CSS/JS). Єдина функція, якої не повторити з безкоштовним Apple ID, — Screen Time-щит.
+
+### YouTube: ліміт Shorts в оригінальному застосунку
+Ліміт «0 хв» показує екран «You reached your Shorts feed limit» з кнопкою **«Ignore for the day»**, тобто обходиться одним натисканням. Вимкнути цю кнопку налаштуваннями неможливо: вона зникає лише для підконтрольних акаунтів підлітків (Family Link). Висновок: як і Instagram з Facebook, YouTube без Shorts — лише у вікні Unreel; оригінальний застосунок краще видалити.
+
 ### 3.1 Safari Web Extension: ✅ основний шлях
 - Розширення (Manifest V3) впроваджує CSS і JS у сторінки `instagram.com`, `facebook.com`, `youtube.com` у Safari.
 - CSS ховає вкладку Reels/Shorts, полиці й пости-рілси ще до відмальовування (`document_start` + `:has()`).
@@ -78,7 +89,7 @@ _Доповнено 24.10.2026 після відгуку: потрібно, що
 |---|---|---|
 | Немає кнопки Reels у **Instagram** | ✅ лише у вікні Unreel | Instagram у Unreel. Оригінальний застосунок видалити або перенаправляти «Командами» |
 | Немає кнопки Reels у **Facebook** | ✅ лише у вікні Unreel | Facebook у Unreel. В оригіналі вкладка Video закріплена й не ховається |
-| Немає кнопки Shorts у **YouTube** | ✅ у вікні Unreel / ⚠️ в оригіналі | YouTube у Unreel; в оригіналі ліміт Shorts 0 хв (м'який) |
+| Немає кнопки Shorts у **YouTube** | ✅ лише у вікні Unreel | YouTube у Unreel. В оригіналі ліміт Shorts 0 хв обходиться кнопкою «Ignore for the day» |
 | Прибрати рілси в **Google Chrome** на iPhone | ❌ | Chrome на iOS не підтримує розширень. Соцмережі відкривати в Unreel, а Chrome лишити для всього іншого |
 | Прибрати рілси в Safari | ✅ | Розширення Unreel (необов'язкове) |
 | Прибрати кнопку в оригінальних Instagram / Facebook | ❌ | Лише модифікований IPA (не робимо) |
