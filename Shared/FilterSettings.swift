@@ -13,8 +13,16 @@ struct PlatformRules: Codable, Equatable, Sendable {
     var hideExplore = true
     /// Instagram, Facebook: replace reels shared in Direct / Messenger with a placeholder.
     var blockInMessages = true
-    /// Instagram, Facebook: chronological feed of followed accounts, suggestions and ads hidden.
+    /// Instagram: open the chronological "Following" feed.
     var followingFeedOnly = true
+    /// Instagram, Facebook: hide sponsored posts.
+    var hideAds = true
+    /// Instagram, Facebook: hide posts from accounts/pages you don't follow and "Suggested for you" blocks.
+    var hideSuggestedPages = true
+    /// Facebook: hide posts from groups you haven't joined ("Join" button).
+    var hideSuggestedGroups = false
+    /// Facebook: hide feed posts with vertical (reel-like) videos.
+    var hideVerticalVideos = true
     /// YouTube only: open `/shorts/ID` as a regular `/watch?v=ID` video instead of blocking it.
     var shortsAsRegularVideo = false
 
@@ -30,6 +38,10 @@ struct PlatformRules: Codable, Equatable, Sendable {
         hideExplore = try container.decodeIfPresent(Bool.self, forKey: .hideExplore) ?? defaults.hideExplore
         blockInMessages = try container.decodeIfPresent(Bool.self, forKey: .blockInMessages) ?? defaults.blockInMessages
         followingFeedOnly = try container.decodeIfPresent(Bool.self, forKey: .followingFeedOnly) ?? defaults.followingFeedOnly
+        hideAds = try container.decodeIfPresent(Bool.self, forKey: .hideAds) ?? defaults.hideAds
+        hideSuggestedPages = try container.decodeIfPresent(Bool.self, forKey: .hideSuggestedPages) ?? defaults.hideSuggestedPages
+        hideSuggestedGroups = try container.decodeIfPresent(Bool.self, forKey: .hideSuggestedGroups) ?? defaults.hideSuggestedGroups
+        hideVerticalVideos = try container.decodeIfPresent(Bool.self, forKey: .hideVerticalVideos) ?? defaults.hideVerticalVideos
         shortsAsRegularVideo = try container.decodeIfPresent(Bool.self, forKey: .shortsAsRegularVideo) ?? defaults.shortsAsRegularVideo
     }
 
@@ -43,6 +55,10 @@ struct PlatformRules: Codable, Equatable, Sendable {
         rules.hideExplore = hideExplore || floor.hideExplore
         rules.blockInMessages = blockInMessages || floor.blockInMessages
         rules.followingFeedOnly = followingFeedOnly || floor.followingFeedOnly
+        rules.hideAds = hideAds || floor.hideAds
+        rules.hideSuggestedPages = hideSuggestedPages || floor.hideSuggestedPages
+        rules.hideSuggestedGroups = hideSuggestedGroups || floor.hideSuggestedGroups
+        rules.hideVerticalVideos = hideVerticalVideos || floor.hideVerticalVideos
         rules.shortsAsRegularVideo = shortsAsRegularVideo && floor.shortsAsRegularVideo
         return rules
     }
@@ -51,7 +67,8 @@ struct PlatformRules: Codable, Equatable, Sendable {
 /// All filter settings, shared between the app, the platform views and the Safari extension.
 struct FilterSettings: Codable, Equatable, Sendable {
     /// v2 added the master switch, message/feed rules and Explore blocking by default.
-    static let currentSchemaVersion = 2
+    /// v3 split the feed rules into ads / suggested pages / suggested groups / vertical videos.
+    static let currentSchemaVersion = 3
 
     var schemaVersion = FilterSettings.currentSchemaVersion
     /// Master switch. When false, nothing is filtered anywhere.

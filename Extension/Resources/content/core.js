@@ -13,6 +13,10 @@
     hideExplore: true,
     blockInMessages: true,
     followingFeedOnly: true,
+    hideAds: true,
+    hideSuggestedPages: true,
+    hideSuggestedGroups: false,
+    hideVerticalVideos: true,
     shortsAsRegularVideo: false,
   };
 

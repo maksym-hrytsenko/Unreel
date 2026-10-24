@@ -235,6 +235,29 @@ let cases: [TestCase] = [
         check: "(() => { const v = \(visible); return !v('#header') && !v('#row') && v('#post'); })()"
     ),
     TestCase(
+        name: "Facebook: group posts (Join) shown by default, hidden when the switch is on",
+        url: "https://m.facebook.com/",
+        html: #"<div data-tracking-duration-id="1" id="group" style="height:500px"><div role="button">Приєднатися</div><p>kitten</p></div>"#,
+        check: "(() => { const v = \(visible); return v('#group'); })()"
+    ),
+    TestCase(
+        name: "Facebook: group posts hidden with hideSuggestedGroups",
+        url: "https://m.facebook.com/",
+        html: #"<div data-tracking-duration-id="1" id="group" style="height:500px"><div role="button">Приєднатися</div><p>kitten</p></div>"#,
+        settings: #"{"language":"en","facebook":{"hideSuggestedGroups":true}}"#,
+        check: "(() => { const v = \(visible); return !v('#group'); })()"
+    ),
+    TestCase(
+        name: "Facebook: ads shown when hideAds is off, suggested pages still hidden",
+        url: "https://m.facebook.com/",
+        html: """
+        <div data-tracking-duration-id="1" id="ad" style="height:500px"><div dir="auto"><span class="f5">Реклама</span></div></div>
+        <div data-tracking-duration-id="2" id="page" style="height:500px"><div role="button">Стежити</div></div>
+        """,
+        settings: #"{"language":"en","facebook":{"hideAds":false}}"#,
+        check: "(() => { const v = \(visible); return v('#ad') && !v('#page'); })()"
+    ),
+    TestCase(
         name: "YouTube: Shorts tab and shelf hidden, regular video kept",
         url: "https://m.youtube.com/",
         html: """

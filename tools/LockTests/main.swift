@@ -25,11 +25,14 @@ do {
     attempt.instagram.blockInMessages = false
     attempt.facebook.followingFeedOnly = false
     attempt.youtube.shortsAsRegularVideo = true
+    attempt.facebook.hideAds = false
+    attempt.facebook.hideVerticalVideos = false
     let result = attempt.tightened(toAtLeast: floor)
     expect(result.protectionEnabled, "lock keeps protection on")
     expect(result.instagram.enabled && result.instagram.blockInMessages, "lock keeps Instagram rules on")
     expect(result.facebook.followingFeedOnly, "lock keeps following-only feed on")
     expect(!result.youtube.shortsAsRegularVideo, "lock refuses loosening Shorts to regular videos")
+    expect(result.facebook.hideAds && result.facebook.hideVerticalVideos, "lock keeps Facebook ad and video rules on")
 
     var stricter = floor
     stricter.youtube.shortsAsRegularVideo = false

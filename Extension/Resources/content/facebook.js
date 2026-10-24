@@ -22,7 +22,8 @@
     return null;
   };
   // Buttons that only appear on posts from accounts you don't follow (recommendations).
-  const FOLLOW_LABELS = ["follow", "join", "стежити", "приєднатися", "підписатися", "подписаться", "отслеживать", "вступить"];
+  const FOLLOW_LABELS = ["follow", "стежити", "підписатися", "подписаться", "отслеживать"];
+  const JOIN_LABELS = ["join", "join group", "приєднатися", "вступить", "присоединиться"];
   // Call-to-action buttons that only sponsored posts carry (en / uk / ru).
   const AD_CTA_LABELS = [
     "learn more", "shop now", "sign up", "install now", "download", "book now", "apply now", "get offer", "order now",
@@ -112,7 +113,7 @@
         if (heading.children.length > 3) return;
         const text = textOf(heading);
         const isReels = rules.hideInFeed && CAROUSEL_TITLES.includes(text);
-        const isSuggestion = rules.followingFeedOnly && (SUGGESTION_TITLES.includes(text) || AD_LABELS.includes(text));
+        const isSuggestion = (rules.hideSuggestedPages && SUGGESTION_TITLES.includes(text)) || (rules.hideAds && AD_LABELS.includes(text));
         if (!isReels && !isSuggestion) return;
         const unit = postOf(heading);
         if (unit) collapse(unit);
@@ -138,7 +139,7 @@
       nudgeFeedLoading();
 
       // Ads: "Sponsored" is often split into single letters, so also look for ad-only signals.
-      if (rules.followingFeedOnly) {
+      if (rules.hideAds) {
         document.querySelectorAll('a[href*="/ads/"], a[href*="ad_id="], [aria-label="Sponsored"], [aria-label="Реклама"], [aria-label="Спонсоровано"]')
           .forEach((el) => { const unit = postOf(el); if (unit) collapse(unit); });
         document.querySelectorAll('a[role="button"], div[role="button"], button, a[href*="l.facebook.com/l.php"]').forEach((el) => {
@@ -157,17 +158,18 @@
         });
       }
 
-      // Recommended posts from pages/groups you don't follow carry a Follow / Join button.
-      if (rules.followingFeedOnly) {
+      // Posts from pages you don't follow carry "Follow"; from groups you haven't joined, "Join".
+      const followLabels = [...(rules.hideSuggestedPages ? FOLLOW_LABELS : []), ...(rules.hideSuggestedGroups ? JOIN_LABELS : [])];
+      if (followLabels.length) {
         document.querySelectorAll('button, a, div[role="button"], span[role="button"], [data-action-id]').forEach((el) => {
-          if (el.children.length > 3 || !FOLLOW_LABELS.includes(textOf(el))) return;
+          if (el.children.length > 3 || !followLabels.includes(textOf(el))) return;
           const unit = postOf(el);
           if (unit) collapse(unit);
         });
       }
 
       // Vertical videos in the feed are reels even without a Reels label.
-      if (rules.hideInFeed) {
+      if (rules.hideVerticalVideos) {
         document.querySelectorAll("video").forEach((video) => {
           const rect = video.getBoundingClientRect();
           const portrait = (video.videoHeight > video.videoWidth * 1.1) || (rect.width > 0 && rect.height > rect.width * 1.1);

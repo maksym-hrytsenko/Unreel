@@ -97,20 +97,19 @@
         });
       }
 
-      if (!rules.followingFeedOnly) return;
       // On the home feed, posts with a Follow button come from accounts you don't follow.
-      if (location.pathname === "/") {
+      if (rules.hideSuggestedPages && location.pathname === "/") {
         document.querySelectorAll("article button, article div[role='button']").forEach((el) => {
           if (FOLLOW_LABELS.includes(textOf(el))) hide(el.closest("article"));
         });
       }
-      // Recommendation carousels and "Suggested for you" sections.
+      // Recommendation carousels and "Suggested for you" sections; sponsored posts.
       document.querySelectorAll('span, h2, h3, h4, div[role="heading"]').forEach((el) => {
         if (el.children.length > 2) return;
         const text = textOf(el);
-        if (SUGGESTION_TITLES.includes(text)) {
+        if (rules.hideSuggestedPages && SUGGESTION_TITLES.includes(text)) {
           hide(el.closest("article") || el.closest('div[role="presentation"]') || el.parentElement?.parentElement?.parentElement);
-        } else if (AD_LABELS.includes(text)) {
+        } else if (rules.hideAds && AD_LABELS.includes(text)) {
           const post = el.closest("article");
           if (post) hide(post);
         }

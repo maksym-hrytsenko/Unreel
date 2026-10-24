@@ -121,7 +121,15 @@ struct PlatformSettingsView: View {
 
             if platform != .youtube {
                 Section {
-                    strictToggle(L("rules.followingFeedOnly"), $model.settings[platform].followingFeedOnly)
+                    if platform == .instagram {
+                        strictToggle(L("rules.followingFeedOnly"), $model.settings[platform].followingFeedOnly)
+                    }
+                    strictToggle(L("rules.hideAds"), $model.settings[platform].hideAds)
+                    strictToggle(L("rules.hideSuggestedPages.\(platform.rawValue)"), $model.settings[platform].hideSuggestedPages)
+                    if platform == .facebook {
+                        strictToggle(L("rules.hideSuggestedGroups"), $model.settings[platform].hideSuggestedGroups)
+                        strictToggle(L("rules.hideVerticalVideos"), $model.settings[platform].hideVerticalVideos)
+                    }
                     if platform == .instagram {
                         strictToggle(L("rules.hideExplore"), $model.settings[platform].hideExplore)
                     }
