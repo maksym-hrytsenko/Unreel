@@ -14,6 +14,15 @@
   };
   // Buttons that only appear on posts from accounts you don't follow (recommendations).
   const FOLLOW_LABELS = ["follow", "join", "стежити", "приєднатися", "підписатися", "подписаться", "отслеживать", "вступить"];
+  // Call-to-action buttons that only sponsored posts carry (en / uk / ru).
+  const AD_CTA_LABELS = [
+    "learn more", "shop now", "sign up", "install now", "download", "book now", "apply now", "get offer", "order now",
+    "send message", "contact us", "get quote", "subscribe", "watch more", "play game", "use app", "buy now",
+    "докладніше", "дізнатися більше", "купити зараз", "зареєструватися", "встановити", "завантажити", "забронювати",
+    "подати заявку", "отримати пропозицію", "замовити", "надіслати повідомлення", "зв'язатися з нами", "грати",
+    "подробнее", "узнать больше", "купить", "в магазин", "зарегистрироваться", "установить", "скачать", "забронировать",
+    "подать заявку", "получить предложение", "заказать", "отправить сообщение", "связаться с нами", "играть",
+  ];
   const OPEN_APP_LABELS = ["open app", "відкрити додаток", "відкрити застосунок", "открыть приложение"];
   // Headings of the Reels carousel in the feed (English / Ukrainian / Russian UI).
   const CAROUSEL_TITLES = ["reels", "reels and short videos", "reels і короткі відео", "reels та короткі відео", "reels и короткие видео", "рілси"];
@@ -84,6 +93,23 @@
       });
 
       if (!isHomePath(location.pathname)) return;
+
+      // Ads: "Sponsored" is often split into single letters, so also look for ad-only signals.
+      if (rules.followingFeedOnly) {
+        document.querySelectorAll('a[href*="/ads/"], a[href*="ad_id="], [aria-label="Sponsored"], [aria-label="Реклама"], [aria-label="Спонсоровано"]')
+          .forEach((el) => { const unit = postOf(el); if (unit) hide(unit); });
+        document.querySelectorAll('a[role="button"], div[role="button"], button, a[href*="l.facebook.com/l.php"]').forEach((el) => {
+          if (el.children.length > 3 || !AD_CTA_LABELS.includes(textOf(el))) return;
+          const unit = postOf(el);
+          if (unit) hide(unit);
+        });
+        // Letters of "Sponsored" rendered as separate spans inside the post header.
+        document.querySelectorAll(FEED_UNITS.join(", ")).forEach((unit) => {
+          const header = unit.querySelector("h2, h3, h4, header, span[dir='auto']")?.parentElement;
+          const squashed = (header ? header.textContent : "").replace(/[\s·•]/g, "").toLowerCase();
+          if (/sponsored|реклама|спонсоровано|спонсорская/.test(squashed)) hide(unit);
+        });
+      }
 
       // Recommended posts from pages/groups you don't follow carry a Follow / Join button.
       if (rules.followingFeedOnly) {

@@ -142,6 +142,16 @@ let cases: [TestCase] = [
         check: "(() => { const v = \(visible); return !v('#vertical') && v('#landscape'); })()"
     ),
     TestCase(
+        name: "Facebook: ads hidden by CTA button and split “Sponsored”, friend post kept",
+        url: "https://m.facebook.com/",
+        html: """
+        <div data-tracking-duration-id="1" id="cta"><span dir="auto">Brand</span><p>buy</p><a role="button" href="#">Shop now</a></div>
+        <div data-tracking-duration-id="2" id="split"><div><h4>Brand</h4><span>S</span><span>p</span><span>o</span><span>n</span><span>s</span><span>o</span><span>r</span><span>e</span><span>d</span></div></div>
+        <div data-tracking-duration-id="3" id="friend"><div><h4>Ann</h4><span>2 h</span></div><p>hi</p></div>
+        """,
+        check: "(() => { const v = \(visible); return !v('#cta') && !v('#split') && v('#friend'); })()"
+    ),
+    TestCase(
         name: "Facebook: “Open app” banner hidden",
         url: "https://m.facebook.com/",
         html: #"<div id="banner" style="position: fixed; bottom: 0"><button>Відкрити додаток</button></div><div id="feed">feed</div>"#,
