@@ -97,12 +97,12 @@
       border-radius: 14px; background: rgba(128, 128, 128, 0.16); color: inherit;
       font: 600 14px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center;
     }
-    [data-unreel-media-blocked] { position: relative !important; background: #111 !important; }
-    [data-unreel-media-blocked] > * { visibility: hidden !important; }
-    [data-unreel-media-blocked]::after {
-      content: attr(data-unreel-label); visibility: visible; position: absolute; inset: 0; z-index: 1;
-      display: flex; align-items: center; justify-content: center; padding: 24px;
-      background: #111; color: #fff; font: 600 18px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center;
+    [data-unreel-video-covered] { visibility: hidden !important; }
+    [data-unreel-cover] {
+      position: absolute !important; inset: 0 !important; z-index: 2 !important; pointer-events: none !important;
+      display: flex !important; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box;
+      background: #111 !important; color: #fff !important; text-align: center;
+      font: 600 18px -apple-system, BlinkMacSystemFont, sans-serif !important;
     }
   `;
 
@@ -147,7 +147,7 @@
     blockReelsInStories();
     if (platform.sweep) {
       try {
-        platform.sweep(rules, markHidden);
+        platform.sweep(rules, markHidden, { coverVideo });
       } catch (_) {
         // A broken platform sweep must not break the page.
       }
@@ -180,29 +180,47 @@
     const stories = platform.stories;
     const active = (rules.blockInMessages || rules.hideInFeed) && stories && stories.isStoryPath(location.pathname);
     const hasReel = active && !!document.querySelector(stories.reelSelector);
-    const label = tr("reelBlocked");
+    if (!active) return;
     document.querySelectorAll("video").forEach((video) => {
-      const box = mediaBox(video);
-      if (hasReel) {
-        if (!box.hasAttribute("data-unreel-media-blocked")) {
-          box.setAttribute("data-unreel-media-blocked", "");
-          box.setAttribute("data-unreel-label", label);
-        }
-        try {
-          video.muted = true;
-          if (!video.paused) video.pause();
-        } catch (_) {}
-      } else if (box.hasAttribute("data-unreel-media-blocked")) {
-        box.removeAttribute("data-unreel-media-blocked");
-      }
+      if (hasReel) coverVideo(video);
+      else uncoverVideo(video);
     });
   }
 
-  // The element to cover: the video's wrapper, unless it also holds controls (reply box, buttons).
-  function mediaBox(video) {
-    const parent = video.parentElement;
-    if (parent && !parent.querySelector('textarea, input, button, [role="button"], header, a')) return parent;
-    return video;
+  // ---------- Video cover ----------
+
+  function stopVideo(video) {
+    try {
+      video.muted = true;
+      video.removeAttribute("autoplay");
+      if (!video.paused) video.pause();
+    } catch (_) {}
+  }
+
+  // Hides a video and lays a "Reel blocked" plate over it. A <video> can't host ::after, so the plate
+  // is a sibling element; it is re-added if the site re-renders the player.
+  function coverVideo(video) {
+    stopVideo(video);
+    if (!video.hasAttribute("data-unreel-video-covered")) {
+      video.setAttribute("data-unreel-video-covered", "");
+      video.addEventListener("play", () => {
+        if (video.hasAttribute("data-unreel-video-covered")) stopVideo(video);
+      }, true);
+    }
+    const host = video.parentElement;
+    if (!host || host.querySelector(":scope > [data-unreel-cover]")) return;
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    const cover = document.createElement("div");
+    cover.setAttribute("data-unreel-cover", "");
+    cover.textContent = tr("reelBlocked");
+    host.appendChild(cover);
+  }
+
+  function uncoverVideo(video) {
+    if (!video.hasAttribute("data-unreel-video-covered")) return;
+    video.removeAttribute("data-unreel-video-covered");
+    const cover = video.parentElement && video.parentElement.querySelector(":scope > [data-unreel-cover]");
+    if (cover) cover.remove();
   }
 
   function markHidden(el) {
@@ -367,6 +385,7 @@
     rules = mergeRules(settings);
     if (!rules.enabled) {
       document.querySelectorAll("[data-unreel-hidden]").forEach((el) => el.removeAttribute("data-unreel-hidden"));
+      document.querySelectorAll("video[data-unreel-video-covered]").forEach(uncoverVideo);
     }
     applyStyle();
     checkLocation(true);

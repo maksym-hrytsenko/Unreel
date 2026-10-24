@@ -109,13 +109,13 @@ let cases: [TestCase] = [
         name: "Instagram: reel re-shared to a story is covered and paused",
         url: "https://www.instagram.com/stories/someone/123/",
         html: #"<section><div id="media"><video id="v" src="" muted></video></div><a href="/reel/XYZ/">Watch reel</a><textarea>Reply</textarea></section>"#,
-        check: "document.getElementById('media').hasAttribute('data-unreel-media-blocked') && document.getElementById('v').paused"
+        check: "document.getElementById('v').hasAttribute('data-unreel-video-covered') && !!document.querySelector('#media [data-unreel-cover]') && document.getElementById('v').paused"
     ),
     TestCase(
         name: "Instagram: regular story video is not covered",
         url: "https://www.instagram.com/stories/someone/124/",
         html: #"<section><div id="media"><video src=""></video></div><textarea>Reply</textarea></section>"#,
-        check: "!document.getElementById('media').hasAttribute('data-unreel-media-blocked')"
+        check: "!document.querySelector('[data-unreel-cover]')"
     ),
     TestCase(
         name: "Instagram: home post with a Follow button (recommendation) hidden",
@@ -156,6 +156,47 @@ let cases: [TestCase] = [
         url: "https://m.facebook.com/",
         html: #"<div id="banner" style="position: fixed; bottom: 0"><button>Відкрити додаток</button></div><div id="feed">feed</div>"#,
         check: "(() => { const v = \(visible); return !v('#banner') && v('#feed'); })()"
+    ),
+    TestCase(
+        name: "Instagram Direct (real structure): shared reel player covered, Suggested reels removed",
+        url: "https://www.instagram.com/direct/t/116448999752059/",
+        html: """
+        <div id="viewer"><div class="list">
+          <div id="shared"><div><div><div class="box"><video id="v1" style="object-fit: cover"></video>
+            <div><span>Audio is muted</span><a href="/vezenskasluzba/reels/">vezenskasluzba</a><div role="button">Follow</div>
+            <a href="/reels/audio/28747512164876424/">Audio image</a></div></div></div></div></div>
+          <div id="suggested"><div><span>Suggested</span><div><div class="box"><video id="v2"></video>
+            <div><a href="/_patriot_pulse/reels/">_patriot_pulse</a><a href="/reels/audio/39465189189795835/">Audio</a></div></div></div></div></div>
+        </div></div>
+        <div id="composer"><textarea>Reply</textarea></div>
+        <div id="ownvideo"><video id="v3"></video><span>my clip</span></div>
+        """,
+        check: """
+        (() => { const v = \(visible); const cover = document.querySelector('#shared [data-unreel-cover]');
+          return !!cover && cover.textContent === '🚫 Reel blocked' && document.getElementById('v1').hasAttribute('data-unreel-video-covered')
+            && document.getElementById('v1').paused && !v('#suggested') && v('#composer')
+            && !document.getElementById('v3').hasAttribute('data-unreel-video-covered'); })()
+        """
+    ),
+    TestCase(
+        name: "Instagram: covers removed when protection is off",
+        url: "https://www.instagram.com/direct/t/1/",
+        html: #"<div id="shared"><div><video id="v1"></video><a href="/reels/audio/1/">a</a></div></div><textarea></textarea>"#,
+        settings: #"{"language":"en","protectionEnabled":false}"#,
+        check: "!document.querySelector('[data-unreel-cover]') && !document.getElementById('v1').hasAttribute('data-unreel-video-covered')"
+    ),
+    TestCase(
+        name: "Facebook: feed-level wrapper is never hidden, only the ad post inside it",
+        url: "https://m.facebook.com/",
+        html: """
+        <div data-tracking-duration-id="feed" id="feed" style="height: 4000px">
+          <div data-tracking-duration-id="1" id="ad" style="height: 500px"><span dir="auto">iFortuna.cz</span><span dir="auto">Реклама</span></div>
+          <div data-tracking-duration-id="2" id="friend" style="height: 500px"><span dir="auto">Ann</span></div>
+          <div data-tracking-duration-id="3" style="height: 500px"><div role="button">Стежити</div></div>
+          <div data-tracking-duration-id="4" style="height: 500px"><span dir="auto">Bob</span></div>
+        </div>
+        """,
+        check: "(() => { const v = \(visible); return v('#feed') && !v('#ad') && v('#friend'); })()"
     ),
     TestCase(
         name: "YouTube: Shorts tab and shelf hidden, regular video kept",

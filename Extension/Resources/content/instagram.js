@@ -2,7 +2,12 @@
 "use strict";
 
 (() => {
-  const REEL_LINK = 'a[href^="/reel/"], a[href*="/reel/"], a[href^="/reels/"]';
+  // Links to a single reel. Note: `/reels/audio/…` (a reel's sound) and `/<user>/reels/` (profile tab)
+  // are not reels themselves, but they appear on every embedded reel player.
+  const REEL_LINK = 'a[href^="/reel/"], a[href*="/reel/"]';
+  const REEL_PLAYER_LINK = 'a[href*="/reels/audio/"], a[href$="/reels/"]';
+  const SUGGESTED_LABELS = ["suggested", "рекомендовано", "рекомендації", "рекомендации", "рекомендуемое"];
+  const MAX_ITEM_DEPTH = 14;
   const isMessagePath = (path) => /^\/direct(\/|$)/i.test(path);
 
   // Labels of recommendation blocks and ads (English / Ukrainian / Russian UI).
@@ -15,6 +20,22 @@
   const FOLLOW_LABELS = ["follow", "стежити", "підписатися", "подписаться"];
 
   const textOf = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+  // Largest ancestor that holds only this video and a reel player link (one reel "card").
+  function reelItemOf(video) {
+    let item = null;
+    let el = video.parentElement;
+    for (let depth = 0; el && el !== document.body && depth < MAX_ITEM_DEPTH; depth += 1) {
+      if (el.querySelectorAll("video").length > 1 || el.querySelector("textarea, [contenteditable='true']")) break;
+      if (el.querySelector(REEL_PLAYER_LINK)) item = el;
+      el = el.parentElement;
+    }
+    return item;
+  }
+
+  function isSuggestedItem(item) {
+    return Array.from(item.querySelectorAll("span, div")).some((el) => el.children.length === 0 && SUGGESTED_LABELS.includes(textOf(el)));
+  }
 
   globalThis.Unreel.register({
     id: "instagram",
@@ -34,7 +55,7 @@
       // In Direct, shared reels get a placeholder (see `messages`) instead of disappearing.
       if (rules.hideInFeed && !isMessagePath(path)) {
         parts.push(`
-          article:has(${REEL_LINK}),
+          article:has(${REEL_LINK}), article:has(a[href*="/reels/audio/"]),
           main a[href*="/reel/"],
           div[role="dialog"] a[href*="/reel/"]
           { display: none !important; }
@@ -64,7 +85,18 @@
       reelSelector: REEL_LINK,
     },
 
-    sweep(rules, hide) {
+    sweep(rules, hide, { coverVideo }) {
+      // Embedded reel players (Direct, stories, profile): the shared one is covered,
+      // the "Suggested" reels Instagram appends below it are removed entirely.
+      if (rules.blockInMessages || rules.hideInFeed) {
+        document.querySelectorAll("video").forEach((video) => {
+          const item = reelItemOf(video);
+          if (!item) return;
+          if (isSuggestedItem(item)) hide(item);
+          else coverVideo(video);
+        });
+      }
+
       if (!rules.followingFeedOnly) return;
       // On the home feed, posts with a Follow button come from accounts you don't follow.
       if (location.pathname === "/") {

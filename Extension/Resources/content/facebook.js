@@ -5,10 +5,19 @@
   const REEL_LINK = 'a[href*="/reel/"], a[href*="/reels/"]';
   // Outermost post containers on www and m.facebook.com, most specific first.
   const FEED_UNITS = ['[data-tracking-duration-id]', '[data-pagelet^="FeedUnit"]', 'div[role="article"]'];
+  // Never hide something bigger than a single post: on m.facebook.com some of these attributes also sit
+  // on feed-level wrappers, and hiding one of those stopped the whole feed.
+  const MAX_POST_SCREENS = 2.5;
+  const isSinglePost = (unit) => {
+    if (unit.querySelectorAll("video").length > 2) return false;
+    if (unit.querySelectorAll(FEED_UNITS.join(", ")).length > 3) return false;
+    const height = unit.getBoundingClientRect().height;
+    return height === 0 || height < window.innerHeight * MAX_POST_SCREENS;
+  };
   const postOf = (el) => {
     for (const selector of FEED_UNITS) {
       const unit = el.closest(selector);
-      if (unit) return unit;
+      if (unit && isSinglePost(unit)) return unit;
     }
     return null;
   };
@@ -105,6 +114,8 @@
         });
         // Letters of "Sponsored" rendered as separate spans inside the post header.
         document.querySelectorAll(FEED_UNITS.join(", ")).forEach((unit) => {
+          // Only individual posts: a wrapper would match the label of the first post inside it.
+          if (!isSinglePost(unit) || unit.querySelector(FEED_UNITS.join(", "))) return;
           const header = unit.querySelector("h2, h3, h4, header, span[dir='auto']")?.parentElement;
           const squashed = (header ? header.textContent : "").replace(/[\s·•]/g, "").toLowerCase();
           if (/sponsored|реклама|спонсоровано|спонсорская/.test(squashed)) hide(unit);
