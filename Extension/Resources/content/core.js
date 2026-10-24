@@ -1,0 +1,301 @@
+// Unreel filter core. Shared by the Safari extension (content script) and the
+// in-app browser (WKUserScript). Platform files call `Unreel.register(...)`.
+"use strict";
+
+(() => {
+  if (globalThis.Unreel) return;
+
+  const DEFAULT_RULES = {
+    enabled: true,
+    hideTab: true,
+    hideInFeed: true,
+    blockPages: true,
+    hideExplore: false,
+    shortsAsRegularVideo: false,
+  };
+
+  const STYLE_ID = "unreel-style";
+  const OVERLAY_ID = "unreel-block-screen";
+  const STORAGE_KEY = "unreelSettings";
+  const URL_POLL_MS = 400;
+  const SWEEP_DELAY_MS = 150;
+
+  // ---------- Environment bridge ----------
+
+  // In the in-app browser the app defines `__UNREEL_BRIDGE__` before this file runs.
+  const appBridge = globalThis.__UNREEL_BRIDGE__ || null;
+  const extensionAPI = globalThis.browser || globalThis.chrome || null;
+  const isExtension = !appBridge && !!(extensionAPI && extensionAPI.runtime && extensionAPI.runtime.sendMessage);
+
+  const bridge = {
+    async loadCached() {
+      if (appBridge) return appBridge.settings || null;
+      if (!isExtension || !extensionAPI.storage) return null;
+      try {
+        const stored = await extensionAPI.storage.local.get(STORAGE_KEY);
+        return stored[STORAGE_KEY] || null;
+      } catch (_) {
+        return null;
+      }
+    },
+    async fetchFresh() {
+      if (!isExtension) return null;
+      try {
+        const response = await extensionAPI.runtime.sendMessage({ type: "getSettings" });
+        return response && response.settings ? response.settings : null;
+      } catch (_) {
+        return null;
+      }
+    },
+    recordBlocked(count) {
+      try {
+        if (appBridge) {
+          globalThis.webkit.messageHandlers.unreel.postMessage({ type: "recordBlocked", count });
+        } else if (isExtension) {
+          extensionAPI.runtime.sendMessage({ type: "recordBlocked", count }).catch(() => {});
+        }
+      } catch (_) {
+        // Stats are best-effort.
+      }
+    },
+  };
+
+  // ---------- State ----------
+
+  let platform = null;
+  let rules = { ...DEFAULT_RULES };
+  let lastPath = null;
+  let sweepTimer = null;
+  let videoPauseTimer = null;
+
+  const mergeRules = (settings) => ({ ...DEFAULT_RULES, ...((settings && platform && settings[platform.id]) || {}) });
+
+  // ---------- CSS layer ----------
+
+  const BASE_CSS = `
+    [data-unreel-hidden] { display: none !important; }
+  `;
+
+  function applyStyle() {
+    const css = rules.enabled ? BASE_CSS + platform.css(rules) : "";
+    let style = document.getElementById(STYLE_ID);
+    if (!style) {
+      style = document.createElement("style");
+      style.id = STYLE_ID;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    if (style.textContent !== css) style.textContent = css;
+    // Keep our style last so it wins over late-loaded site styles.
+    if (style.parentNode && style !== style.parentNode.lastElementChild && document.readyState !== "loading") {
+      style.parentNode.appendChild(style);
+    }
+  }
+
+  // ---------- Label-based hiding ----------
+
+  const normalize = (text) => (text || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+  function hideByLabels() {
+    if (!rules.hideTab || !platform.labels) return;
+    const { selector, words, container } = platform.labels;
+    const wanted = new Set(words.map(normalize));
+    document.querySelectorAll(selector).forEach((el) => {
+      if (el.hasAttribute("data-unreel-hidden")) return;
+      const label = normalize(el.getAttribute("aria-label")) || normalize(el.textContent);
+      if (!wanted.has(label)) return;
+      const target = (container && el.closest(container)) || el;
+      target.setAttribute("data-unreel-hidden", "");
+    });
+  }
+
+  function sweep() {
+    sweepTimer = null;
+    if (!rules.enabled) return;
+    applyStyle();
+    hideByLabels();
+    if (platform.sweep) {
+      try {
+        platform.sweep(rules, markHidden);
+      } catch (_) {
+        // A broken platform sweep must not break the page.
+      }
+    }
+  }
+
+  function markHidden(el) {
+    if (el && !el.hasAttribute("data-unreel-hidden")) el.setAttribute("data-unreel-hidden", "");
+  }
+
+  function scheduleSweep() {
+    if (sweepTimer === null) sweepTimer = setTimeout(sweep, SWEEP_DELAY_MS);
+  }
+
+  // ---------- Block screen ----------
+
+  function pauseVideos() {
+    document.querySelectorAll("video").forEach((video) => {
+      try {
+        video.muted = true;
+        if (!video.paused) video.pause();
+      } catch (_) {}
+    });
+  }
+
+  function showBlockScreen() {
+    if (document.getElementById(OVERLAY_ID)) return;
+    const host = document.createElement("div");
+    host.id = OVERLAY_ID;
+    host.style.cssText = "position:fixed;inset:0;z-index:2147483647;";
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML = `
+      <style>
+        .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+          justify-content: center; gap: 14px; padding: 32px; box-sizing: border-box; text-align: center;
+          background: radial-gradient(circle at 50% 35%, #2a1747 0%, #0b0912 65%);
+          color: #f3f0fa; font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+        .mark { width: 76px; height: 76px; border-radius: 22px; display: grid; place-items: center;
+          background: linear-gradient(135deg, #ff5f6d, #8c5cf5); font-size: 36px; box-shadow: 0 12px 40px #8c5cf555; }
+        h1 { font-size: 24px; margin: 8px 0 0; font-weight: 700; }
+        p { margin: 0; max-width: 320px; color: #a39cb8; }
+        .row { display: flex; gap: 10px; margin-top: 12px; }
+        button { appearance: none; border: 0; border-radius: 14px; padding: 13px 20px; font: 600 16px -apple-system, sans-serif; }
+        .primary { background: linear-gradient(135deg, #ff5f6d, #8c5cf5); color: #fff; }
+        .secondary { background: #1e1930; color: #f3f0fa; }
+      </style>
+      <div class="screen" role="dialog" aria-label="Unreel">
+        <div class="mark">⏸︎</div>
+        <h1>${platform.shortFormName} приховано</h1>
+        <p>Unreel заблокував цю сторінку. Повідомлення, пости й звичайні відео доступні як завжди.</p>
+        <div class="row">
+          <button class="secondary" data-action="back">Назад</button>
+          <button class="primary" data-action="home">На головну</button>
+        </div>
+      </div>`;
+    root.addEventListener("click", (event) => {
+      const action = event.target && event.target.getAttribute && event.target.getAttribute("data-action");
+      if (action === "back") {
+        if (history.length > 1) history.back();
+        else location.assign(platform.homePath || "/");
+      } else if (action === "home") {
+        location.assign(platform.homePath || "/");
+      }
+    });
+    document.documentElement.appendChild(host);
+    pauseVideos();
+    videoPauseTimer = setInterval(pauseVideos, 300);
+  }
+
+  function hideBlockScreen() {
+    const host = document.getElementById(OVERLAY_ID);
+    if (host) host.remove();
+    if (videoPauseTimer) {
+      clearInterval(videoPauseTimer);
+      videoPauseTimer = null;
+    }
+  }
+
+  // ---------- URL guard ----------
+
+  function checkLocation(force) {
+    const path = location.pathname;
+    if (!force && path === lastPath) return;
+    lastPath = path;
+
+    if (!rules.enabled) {
+      hideBlockScreen();
+      return;
+    }
+    if (platform.redirect) {
+      const target = platform.redirect(location, rules);
+      if (target && target !== location.href) {
+        location.replace(target);
+        return;
+      }
+    }
+    if (rules.blockPages && platform.isBlockedPath(path)) {
+      if (!document.getElementById(OVERLAY_ID)) bridge.recordBlocked(1);
+      showBlockScreen();
+    } else {
+      hideBlockScreen();
+    }
+  }
+
+  // Stop clicks on short-form links before the SPA router handles them.
+  function onClickCapture(event) {
+    if (!rules.enabled || !rules.blockPages) return;
+    const link = event.target && event.target.closest && event.target.closest("a[href]");
+    if (!link) return;
+    let url;
+    try {
+      url = new URL(link.href, location.href);
+    } catch (_) {
+      return;
+    }
+    if (!platform.hosts.some((h) => url.hostname === h || url.hostname.endsWith("." + h))) return;
+    if (platform.redirect && platform.redirect(url, rules)) return; // Let redirect handle it after navigation.
+    if (!platform.isBlockedPath(url.pathname)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    bridge.recordBlocked(1);
+    showToast(`${platform.shortFormName} заблоковано Unreel`);
+  }
+
+  function showToast(text) {
+    const toast = document.createElement("div");
+    toast.textContent = text;
+    toast.style.cssText =
+      "position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);" +
+      "z-index:2147483647;padding:10px 16px;border-radius:12px;background:#1e1930;color:#f3f0fa;" +
+      "font:600 14px -apple-system,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:none;";
+    document.documentElement.appendChild(toast);
+    setTimeout(() => toast.remove(), 1800);
+  }
+
+  // ---------- Lifecycle ----------
+
+  function apply(settings) {
+    rules = mergeRules(settings);
+    if (!rules.enabled) {
+      document.querySelectorAll("[data-unreel-hidden]").forEach((el) => el.removeAttribute("data-unreel-hidden"));
+    }
+    applyStyle();
+    checkLocation(true);
+    scheduleSweep();
+  }
+
+  function start() {
+    applyStyle();
+    checkLocation(true);
+
+    new MutationObserver(scheduleSweep).observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener("click", onClickCapture, true);
+    window.addEventListener("popstate", () => checkLocation(false));
+    setInterval(() => checkLocation(false), URL_POLL_MS);
+    document.addEventListener("DOMContentLoaded", scheduleSweep);
+
+    if (isExtension && extensionAPI.runtime.onMessage) {
+      extensionAPI.runtime.onMessage.addListener((message) => {
+        if (message && message.type === "settingsChanged") apply(message.settings);
+      });
+    }
+  }
+
+  async function register(definition) {
+    const hostname = location.hostname.toLowerCase();
+    if (!definition.hosts.some((h) => hostname === h || hostname.endsWith("." + h))) return;
+    if (platform) return;
+    platform = definition;
+
+    // Hide with defaults right away so short videos never flash, then refine with stored settings.
+    rules = mergeRules(null);
+    applyStyle();
+    const cached = await bridge.loadCached();
+    rules = mergeRules(cached);
+    start();
+
+    const fresh = await bridge.fetchFresh();
+    if (fresh) apply(fresh);
+  }
+
+  globalThis.Unreel = { register, DEFAULT_RULES };
+})();
