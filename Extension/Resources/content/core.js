@@ -309,16 +309,22 @@
     }
   }
 
-  // Protects against redirect loops if a site rewrites the URL we redirected to:
-  // at most 3 redirects to the same target within REDIRECT_GUARD_MS.
+  // Protects against redirect loops: if the site sends us back within REDIRECT_GUARD_MS after a
+  // redirect, the target is treated as unsupported for the rest of the session and never retried.
   function recentlyRedirectedTo(target) {
     const key = "unreelRedirects";
     try {
       const now = Date.now();
-      const history = JSON.parse(sessionStorage.getItem(key) || "[]").filter((r) => now - r.at < REDIRECT_GUARD_MS);
-      if (history.filter((r) => r.target === target).length >= 3) return true;
-      history.push({ target, at: now });
-      sessionStorage.setItem(key, JSON.stringify(history));
+      const state = JSON.parse(sessionStorage.getItem(key) || "{}");
+      state.unsupported = state.unsupported || [];
+      if (state.unsupported.includes(target)) return true;
+      if (state.last && state.last.target === target && now - state.last.at < REDIRECT_GUARD_MS) {
+        state.unsupported.push(target);
+        sessionStorage.setItem(key, JSON.stringify(state));
+        return true;
+      }
+      state.last = { target, at: now };
+      sessionStorage.setItem(key, JSON.stringify(state));
     } catch (_) {}
     return false;
   }

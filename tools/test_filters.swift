@@ -89,14 +89,14 @@ let cases: [TestCase] = [
         check: "document.getElementById('reel').hasAttribute('data-unreel-reel-blocked') && !document.getElementById('photo').hasAttribute('data-unreel-reel-blocked')"
     ),
     TestCase(
-        name: "Facebook: home redirects to Most recent",
+        name: "Facebook: home does not redirect (no reload loop)",
         url: "https://m.facebook.com/",
-        html: "<div>feed</div>",
-        expectedRedirect: "https://m.facebook.com/home.php?sk=h_chr"
+        html: #"<div id="feed">feed</div>"#,
+        check: "document.getElementById('feed') !== null && location.pathname === '/'"
     ),
     TestCase(
         name: "Facebook: suggestions, ads and reels carousel hidden in the feed",
-        url: "https://m.facebook.com/home.php?sk=h_chr",
+        url: "https://m.facebook.com/",
         html: """
         <div role="article" id="friend"><span dir="auto">Ann posted</span></div>
         <div role="article" id="pymk"><h3>People you may know</h3></div>
@@ -125,7 +125,7 @@ let cases: [TestCase] = [
     ),
     TestCase(
         name: "Facebook: recommended post with Follow (Стежити) hidden, friend post kept",
-        url: "https://m.facebook.com/home.php?sk=h_chr",
+        url: "https://m.facebook.com/",
         html: """
         <div data-tracking-duration-id="1" id="rec"><div><span>Mikle Swar</span><div role="button">Стежити</div></div><p>casino</p></div>
         <div data-tracking-duration-id="2" id="friend"><div><span>Ann</span></div><p>hello</p></div>
@@ -134,7 +134,7 @@ let cases: [TestCase] = [
     ),
     TestCase(
         name: "Facebook: vertical video post hidden, landscape video kept",
-        url: "https://m.facebook.com/home.php?sk=h_chr",
+        url: "https://m.facebook.com/",
         html: """
         <div data-tracking-duration-id="1" id="vertical"><video style="width:200px;height:360px;display:block"></video></div>
         <div data-tracking-duration-id="2" id="landscape"><video style="width:360px;height:200px;display:block"></video></div>
@@ -143,7 +143,7 @@ let cases: [TestCase] = [
     ),
     TestCase(
         name: "Facebook: “Open app” banner hidden",
-        url: "https://m.facebook.com/home.php?sk=h_chr",
+        url: "https://m.facebook.com/",
         html: #"<div id="banner" style="position: fixed; bottom: 0"><button>Відкрити додаток</button></div><div id="feed">feed</div>"#,
         check: "(() => { const v = \(visible); return !v('#banner') && v('#feed'); })()"
     ),

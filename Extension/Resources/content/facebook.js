@@ -113,12 +113,7 @@
       return /(^|\/)reels?(\/|$)/i.test(path);
     },
 
-    redirect(url, rules) {
-      // Home → "Most recent" chronological feed.
-      if (rules.followingFeedOnly && isHomePath(url.pathname) && !/sk=h_chr/.test(url.search) && url.hostname.endsWith("facebook.com")) {
-        return `${url.origin}/home.php?sk=h_chr`;
-      }
-      return null;
-    },
+    // No redirect to a chronological feed: m.facebook.com ignores `home.php?sk=h_chr` and rewrites
+    // the URL back to "/", which caused repeated reloads. Recommendations are hidden in `sweep`.
   });
 })();

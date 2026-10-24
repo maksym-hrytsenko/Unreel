@@ -118,7 +118,7 @@ Unreel/
 
 - Платформа описує `messages: { isMessagePath, reelSelector }`. `core.js → blockReelsInMessages()` позначає посилання на рілси атрибутом `data-unreel-reel-blocked`; CSS ховає вміст, вимикає дотики й показує `::after` з локалізованим «Рілс заблоковано».
 - `css(rules, path)` отримує шлях: у повідомленнях рілси не ховаються, а замінюються плашкою.
-- `redirect(url, rules)`: Instagram `/` → `/?variant=following`, `/explore/` → `/explore/search/`; Facebook `/`, `/home.php` → `home.php?sk=h_chr`. Захист від циклів: не більше 3 переходів на ту саму адресу за 10 с (`sessionStorage`).
+- `redirect(url, rules)`: Instagram `/` → `/?variant=following`, `/explore/` → `/explore/search/`; для Facebook перенаправлення немає (сайт його відкочує). Захист від циклів: якщо сайт повернув назад протягом 10 с, ціль вважається непідтримуваною до кінця сесії (`sessionStorage`).
 - Початкова сторінка у Swift: `Platform.homeURL(rules:filtering:)`.
 - Тести фільтра: `swift tools/test_filters.swift` (11 сценаріїв у WKWebView на фікстурах під реальними адресами).
 
