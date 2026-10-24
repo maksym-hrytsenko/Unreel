@@ -1,49 +1,53 @@
 import Foundation
 import Observation
+import UIKit
 import WebKit
 
-/// Keeps one filtered web view per platform so switching tabs preserves state.
+/// Keeps one filtered web view per platform so closing and reopening preserves state.
 @MainActor
-final class BrowserSessions {
-    private var sessions: [Platform: BrowserSession] = [:]
+final class PlatformSessions {
+    private var sessions: [Platform: PlatformSession] = [:]
     private var settings: FilterSettings
+    private var language: String
     var onBlocked: ((Int) -> Void)?
 
-    init(settings: FilterSettings) {
+    init(settings: FilterSettings, language: String) {
         self.settings = settings
+        self.language = language
     }
 
-    func session(for platform: Platform) -> BrowserSession {
+    func session(for platform: Platform) -> PlatformSession {
         if let session = sessions[platform] { return session }
-        let session = BrowserSession(platform: platform, settings: settings)
+        let session = PlatformSession(platform: platform, settings: settings, language: language)
         session.onBlocked = { [weak self] count in self?.onBlocked?(count) }
         sessions[platform] = session
         return session
     }
 
-    func apply(_ settings: FilterSettings) {
+    func apply(settings: FilterSettings, language: String) {
         self.settings = settings
-        sessions.values.forEach { $0.apply(settings) }
+        self.language = language
+        sessions.values.forEach { $0.apply(settings: settings, language: language) }
     }
 
-    /// Signs out of all networks in the in-app browser.
+    /// Signs out of all networks inside Unreel.
     func clearWebsiteData() async {
         let store = WKWebsiteDataStore.default()
-        let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        await store.removeData(ofTypes: types, modifiedSince: .distantPast)
-        sessions.values.forEach { $0.goHome() }
+        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        sessions.values.forEach { $0.reloadHome() }
     }
 }
 
-/// A `WKWebView` with Unreel filter scripts injected.
+/// A single social network rendered with Unreel filter scripts.
+///
+/// This is deliberately not a browser: there is no address bar, and navigation is locked to
+/// the platform's domains. Other links open in the system default browser.
 @MainActor
 @Observable
-final class BrowserSession: NSObject {
+final class PlatformSession: NSObject {
     let platform: Platform
     let webView: WKWebView
 
-    private(set) var canGoBack = false
-    private(set) var canGoForward = false
     private(set) var isLoading = false
     private(set) var progress: Double = 0
     /// Short message shown after a blocked navigation; cleared by the view.
@@ -51,6 +55,7 @@ final class BrowserSession: NSObject {
 
     @ObservationIgnored var onBlocked: ((Int) -> Void)?
     @ObservationIgnored private var settings: FilterSettings
+    @ObservationIgnored private var language: String
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var hasLoaded = false
 
@@ -58,7 +63,7 @@ final class BrowserSession: NSObject {
     private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1"
 
     /// Scripts from `Extension/Resources/content`, copied into the app bundle.
-    private static let filterScripts: [String] = ["core", "instagram", "facebook", "youtube"].compactMap { name in
+    private static let filterScripts: [String] = ["i18n", "core", "instagram", "facebook", "youtube"].compactMap { name in
         guard let url = Bundle.main.url(forResource: name, withExtension: "js") else {
             assertionFailure("Missing filter script \(name).js")
             return nil
@@ -66,9 +71,10 @@ final class BrowserSession: NSObject {
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    init(platform: Platform, settings: FilterSettings) {
+    init(platform: Platform, settings: FilterSettings, language: String) {
         self.platform = platform
         self.settings = settings
+        self.language = language
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
@@ -78,8 +84,8 @@ final class BrowserSession: NSObject {
         webView.customUserAgent = Self.userAgent
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
-        webView.backgroundColor = .black
-        webView.scrollView.backgroundColor = .black
+        webView.backgroundColor = .systemBackground
+        webView.scrollView.backgroundColor = .systemBackground
         #if DEBUG
         webView.isInspectable = true
         #endif
@@ -92,7 +98,6 @@ final class BrowserSession: NSObject {
         observe()
 
         let refresh = UIRefreshControl()
-        refresh.tintColor = .white
         refresh.addTarget(self, action: #selector(pullToRefresh(_:)), for: .valueChanged)
         webView.scrollView.refreshControl = refresh
     }
@@ -101,28 +106,20 @@ final class BrowserSession: NSObject {
 
     func loadIfNeeded() {
         guard !hasLoaded else { return }
+        reloadHome()
+    }
+
+    func reloadHome() {
         hasLoaded = true
         webView.load(URLRequest(url: platform.homeURL))
     }
 
-    func goHome() {
-        hasLoaded = true
-        webView.load(URLRequest(url: platform.homeURL))
-    }
-
-    func apply(_ newSettings: FilterSettings) {
-        guard newSettings != settings else { return }
+    func apply(settings newSettings: FilterSettings, language newLanguage: String) {
+        guard newSettings != settings || newLanguage != language else { return }
         settings = newSettings
+        language = newLanguage
         installScripts()
         if hasLoaded { webView.reload() }
-    }
-
-    /// URL that opens the current page in Safari instead of the native app.
-    var safariURL: URL? {
-        let current = webView.url ?? platform.homeURL
-        guard var components = URLComponents(url: current, resolvingAgainstBaseURL: false) else { return nil }
-        components.scheme = "x-safari-https"
-        return components.url
     }
 
     // MARK: Private
@@ -133,7 +130,7 @@ final class BrowserSession: NSObject {
         controller.removeAllScriptMessageHandlers()
 
         let world = WKContentWorld.defaultClient
-        let bridge = "globalThis.__UNREEL_BRIDGE__ = { settings: \(settings.jsonString()) };"
+        let bridge = "globalThis.__UNREEL_BRIDGE__ = { settings: \(settings.scriptPayloadJSON(language: language)) };"
         for source in [bridge] + Self.filterScripts {
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         }
@@ -142,12 +139,6 @@ final class BrowserSession: NSObject {
 
     private func observe() {
         observations = [
-            webView.observe(\.canGoBack, options: [.initial, .new]) { [weak self] webView, _ in
-                MainActor.assumeIsolated { self?.canGoBack = webView.canGoBack }
-            },
-            webView.observe(\.canGoForward, options: [.initial, .new]) { [weak self] webView, _ in
-                MainActor.assumeIsolated { self?.canGoForward = webView.canGoForward }
-            },
             webView.observe(\.isLoading, options: [.initial, .new]) { [weak self] webView, _ in
                 MainActor.assumeIsolated { self?.isLoading = webView.isLoading }
             },
@@ -169,37 +160,43 @@ final class BrowserSession: NSObject {
 
     private func notifyBlocked() {
         onBlocked?(1)
-        blockedNotice = "\(platform.shortFormName) заблоковано"
+        blockedNotice = L("platform.blockedToast", platform.shortFormName)
     }
 }
 
 // MARK: - WKNavigationDelegate
 
-extension BrowserSession: WKNavigationDelegate {
+extension PlatformSession: WKNavigationDelegate {
     /// `WKNavigationActionPolicy.allow` without opening universal links in the native app.
     private static let allowWithoutAppLink = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = navigationAction.request.url else { return .allow }
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
 
         // Never bounce into native apps through custom schemes (instagram://, youtube://, intent://).
         if let scheme = url.scheme?.lowercased(), !["http", "https", "about", "blob", "data"].contains(scheme) {
             return .cancel
         }
+        guard isMainFrame, url.scheme?.hasPrefix("http") == true else { return Self.allowWithoutAppLink }
 
-        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-        if isMainFrame, let target = Platform.matching(host: url.host) {
+        // Domain lock: this is a single-network view, not a browser.
+        if !platform.allows(host: url.host) {
+            await UIApplication.shared.open(url)
+            return .cancel
+        }
+
+        if let target = Platform.matching(host: url.host) {
             let rules = settings[target]
             if rules.enabled, target.isShortFormPath(url.path) {
                 let components = url.pathComponents
                 if target == .youtube, rules.shortsAsRegularVideo, components.count > 2, components[1] == "shorts" {
-                    let videoID = components[2]
-                    webView.load(URLRequest(url: URL(string: "https://m.youtube.com/watch?v=\(videoID)")!))
+                    webView.load(URLRequest(url: URL(string: "https://m.youtube.com/watch?v=\(components[2])")!))
                     return .cancel
                 }
                 if rules.blockPages {
                     notifyBlocked()
-                    if webView.url == nil { goHome() }
+                    if webView.url == nil { reloadHome() }
                     return .cancel
                 }
             }
@@ -210,8 +207,8 @@ extension BrowserSession: WKNavigationDelegate {
 
 // MARK: - WKUIDelegate
 
-extension BrowserSession: WKUIDelegate {
-    /// Opens `target=_blank` links in the same web view.
+extension PlatformSession: WKUIDelegate {
+    /// Opens `target=_blank` links in the same view (or externally via the domain lock).
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if navigationAction.targetFrame == nil {
@@ -223,9 +220,9 @@ extension BrowserSession: WKUIDelegate {
 
 /// Breaks the retain cycle between `WKUserContentController` and the session.
 private final class ScriptMessageProxy: NSObject, WKScriptMessageHandler {
-    weak var target: BrowserSession?
+    weak var target: PlatformSession?
 
-    init(target: BrowserSession) {
+    init(target: PlatformSession) {
         self.target = target
     }
 

@@ -1,24 +1,22 @@
 import SwiftUI
 
-/// Unreel design tokens. The app is dark-only.
+/// Unreel design tokens. Built on iOS system colors so the app follows light and dark mode.
 enum Theme {
-    static let background = Color(hex: 0x0B0912)
-    static let surface = Color(hex: 0x16121F)
-    static let surfaceElevated = Color(hex: 0x1E1930)
-    static let stroke = Color.white.opacity(0.07)
+    static let background = Color(.systemGroupedBackground)
+    static let surface = Color(.secondarySystemGroupedBackground)
+    static let surfaceElevated = Color(.tertiarySystemGroupedBackground)
 
-    static let textPrimary = Color(hex: 0xF3F0FA)
-    static let textSecondary = Color(hex: 0xA39CB8)
-    static let textTertiary = Color(hex: 0x6E6785)
+    static let textSecondary = Color.secondary
+    static let textTertiary = Color(.tertiaryLabel)
 
     static let coral = Color(hex: 0xFF5F6D)
     static let violet = Color(hex: 0x8C5CF5)
-    static let success = Color(hex: 0x3DDC97)
-    static let warning = Color(hex: 0xFFB547)
+    static let success = Color.green
+    static let warning = Color.orange
 
     static let brandGradient = LinearGradient(colors: [coral, violet], startPoint: .topLeading, endPoint: .bottomTrailing)
 
-    static let cornerRadius: CGFloat = 22
+    static let cornerRadius: CGFloat = 16
     static let spacing: CGFloat = 16
 }
 
@@ -57,11 +55,5 @@ extension Platform {
     }
 
     /// What stays available, shown under settings.
-    var keepsWorkingText: String {
-        switch self {
-        case .instagram: "Стрічка фото, сторіс, Direct і профілі працюють як завжди."
-        case .facebook: "Стрічка, групи, сторінки й довгі відео працюють як завжди."
-        case .youtube: "Усі звичайні відео, підписки, коментарі й бібліотека працюють як завжди."
-        }
-    }
+    var keepsWorkingText: String { L("platform.\(rawValue).keeps") }
 }

@@ -1,40 +1,51 @@
 import Foundation
 import Observation
 
-enum AppTab: Hashable {
-    case home
-    case browser
-    case settings
-}
-
-/// Root state of the app. Shared with App Intents through `shared`.
+/// Root state of the app. Shared with App Intents and quick actions through `shared`.
 @MainActor
 @Observable
 final class AppModel {
     static let shared = AppModel()
 
     private let store = SharedStore.shared
-    private static let onboardingKey = "hasCompletedOnboarding"
+
+    private enum Key {
+        static let onboarding = "hasCompletedOnboarding"
+        static let language = "appLanguage"
+        static let appearance = "appAppearance"
+    }
 
     var settings: FilterSettings {
         didSet {
             guard settings != oldValue else { return }
             store.save(settings)
-            browser.apply(settings)
+            platforms.apply(settings: settings, language: language.resolvedCode)
+            QuickActions.update(for: settings)
         }
+    }
+
+    var language: AppLanguage {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: Key.language)
+            applyLanguage()
+        }
+    }
+
+    var appearance: AppAppearance {
+        didSet { UserDefaults.standard.set(appearance.rawValue, forKey: Key.appearance) }
     }
 
     private(set) var stats: BlockStats
     private(set) var extensionLastSeen: Date?
 
     var hasCompletedOnboarding: Bool {
-        didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: Self.onboardingKey) }
+        didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: Key.onboarding) }
     }
 
-    var selectedTab: AppTab = .home
-    var browserPlatform: Platform = .instagram
+    /// Platform shown full screen, if any.
+    var activePlatform: Platform?
 
-    let browser: BrowserSessions
+    let platforms: PlatformSessions
 
     var isUsingAppGroup: Bool { store.isUsingAppGroup }
 
@@ -45,17 +56,22 @@ final class AppModel {
     }
 
     private init() {
+        let defaults = UserDefaults.standard
         let settings = store.loadSettings()
+        let language = AppLanguage(rawValue: defaults.string(forKey: Key.language) ?? "") ?? .system
         self.settings = settings
+        self.language = language
+        appearance = AppAppearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
         stats = store.loadStats()
         extensionLastSeen = store.extensionLastSeen
-        hasCompletedOnboarding = UserDefaults.standard.bool(forKey: Self.onboardingKey)
-        browser = BrowserSessions(settings: settings)
-        browser.onBlocked = { [weak self] count in self?.recordBlocked(count: count) }
+        hasCompletedOnboarding = defaults.bool(forKey: Key.onboarding)
+        platforms = PlatformSessions(settings: settings, language: language.resolvedCode)
+        platforms.onBlocked = { [weak self] count in self?.recordBlocked(count: count) }
+        applyLanguage()
 
         #if DEBUG
         // Launch argument for UI checks: `-UnreelDebugOpen youtube`
-        if let raw = UserDefaults.standard.string(forKey: "UnreelDebugOpen"), let platform = Platform(rawValue: raw) {
+        if let raw = defaults.string(forKey: "UnreelDebugOpen"), let platform = Platform(rawValue: raw) {
             open(platform)
         }
         #endif
@@ -75,8 +91,8 @@ final class AppModel {
     }
 
     func open(_ platform: Platform) {
-        browserPlatform = platform
-        selectedTab = .browser
+        if !hasCompletedOnboarding { hasCompletedOnboarding = true }
+        activePlatform = platform
     }
 
     /// Handles `unreel://open/<platform>`.
@@ -84,8 +100,15 @@ final class AppModel {
         guard url.scheme == "unreel" else { return }
         let target = url.host == "open" ? url.pathComponents.dropFirst().first : url.host
         if let target, let platform = Platform(rawValue: target.lowercased()) {
-            if !hasCompletedOnboarding { hasCompletedOnboarding = true }
             open(platform)
         }
+    }
+
+    private func applyLanguage() {
+        let code = language.resolvedCode
+        Localizer.setLanguage(code: code)
+        store.languageCode = code
+        platforms.apply(settings: settings, language: code)
+        QuickActions.update(for: settings)
     }
 }

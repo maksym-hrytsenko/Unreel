@@ -1,7 +1,7 @@
 import AppIntents
 
 extension Platform: AppEnum {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Платформа"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = TypeDisplayRepresentation(name: "intent.platform.type")
 
     static let caseDisplayRepresentations: [Platform: DisplayRepresentation] = [
         .instagram: "Instagram",
@@ -10,13 +10,13 @@ extension Platform: AppEnum {
     ]
 }
 
-/// Opens a platform in the filtered in-app browser. Used by Shortcuts automations.
+/// Opens a platform view without Reels/Shorts. Used by Shortcuts automations.
 struct OpenPlatformIntent: AppIntent {
-    static let title: LocalizedStringResource = "Відкрити без рілсів"
-    static let description = IntentDescription("Відкриває Instagram, Facebook або YouTube у вбудованому браузері Unreel без Reels і Shorts.")
+    static let title: LocalizedStringResource = "intent.open.title"
+    static let description = IntentDescription("intent.open.description")
     static let openAppWhenRun = true
 
-    @Parameter(title: "Платформа", default: .instagram)
+    @Parameter(title: "intent.platform.type", default: .instagram)
     var platform: Platform
 
     init() {}
@@ -26,12 +26,11 @@ struct OpenPlatformIntent: AppIntent {
     }
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Відкрити \(\.$platform) без рілсів")
+        Summary("intent.open.summary \(\.$platform)")
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        AppModel.shared.hasCompletedOnboarding = true
         AppModel.shared.open(platform)
         return .result()
     }
@@ -42,10 +41,10 @@ struct UnreelShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: OpenPlatformIntent(),
             phrases: [
-                "Відкрити \(\.$platform) в \(.applicationName)",
+                "Open \(\.$platform) in \(.applicationName)",
                 "\(.applicationName) \(\.$platform)",
             ],
-            shortTitle: "Без рілсів",
+            shortTitle: "intent.shortTitle",
             systemImageName: "play.slash"
         )
     }

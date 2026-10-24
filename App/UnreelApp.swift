@@ -2,15 +2,18 @@ import SwiftUI
 
 @main
 struct UnreelApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                // Rebuild the whole tree when the language changes so every `L(...)` is re-read.
+                .id(model.language)
                 .environment(model)
-                .preferredColorScheme(.dark)
-                .tint(Theme.violet)
+                .environment(\.locale, Localizer.locale)
+                .preferredColorScheme(model.appearance.colorScheme)
                 .onOpenURL { model.handle(url: $0) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { model.refresh() }
@@ -27,16 +30,14 @@ struct RootView: View {
 
         Group {
             if model.hasCompletedOnboarding {
-                TabView(selection: $model.selectedTab) {
+                NavigationStack {
                     HomeView()
-                        .tabItem { Label("Огляд", systemImage: "checkmark.shield") }
-                        .tag(AppTab.home)
-                    BrowserScreen()
-                        .tabItem { Label("Браузер", systemImage: "safari") }
-                        .tag(AppTab.browser)
-                    SettingsView()
-                        .tabItem { Label("Налаштування", systemImage: "slider.horizontal.3") }
-                        .tag(AppTab.settings)
+                        .navigationDestination(for: Guide.self) { GuideView(guide: $0) }
+                        .navigationDestination(for: Platform.self) { PlatformSettingsView(platform: $0) }
+                }
+                .fullScreenCover(item: $model.activePlatform) { platform in
+                    PlatformScreen(platform: platform)
+                        .environment(model)
                 }
             } else {
                 OnboardingView()

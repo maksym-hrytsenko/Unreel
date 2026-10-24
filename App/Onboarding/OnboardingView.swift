@@ -13,14 +13,28 @@ struct OnboardingView: View {
                 welcome.tag(0)
                 howItWorks.tag(1)
                 choosePlatforms.tag(2)
-                enableExtension.tag(3)
+                finish.tag(3)
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
             .animation(.easeInOut, value: page)
 
-            footer
+            Button {
+                if page < pageCount - 1 {
+                    page += 1
+                } else {
+                    model.hasCompletedOnboarding = true
+                }
+            } label: {
+                Text(L(page == pageCount - 1 ? "onboarding.start" : "onboarding.next"))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
         }
-        .background(ScreenBackground())
+        .background(Theme.background.ignoresSafeArea())
     }
 
     // MARK: Pages
@@ -30,38 +44,28 @@ struct OnboardingView: View {
             Image("LogoMark")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 140, height: 140)
-                .shadow(color: Theme.violet.opacity(0.5), radius: 40)
-            Text("Unreel")
+                .frame(width: 128, height: 128)
+                .padding(.top, 24)
+            Text(verbatim: "Unreel")
                 .font(.system(size: 44, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.brandGradient)
-            Text("Соцмережі без рілсів")
+            Text(L("app.tagline"))
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Theme.textPrimary)
-            Text("Повідомлення, пости й довгі відео лишаються. Нескінченна стрічка коротких відео зникає.")
+            Text(L("onboarding.welcome.text"))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.textSecondary)
+                .foregroundStyle(.secondary)
         }
     }
 
     private var howItWorks: some View {
         OnboardingPage {
-            Text("Як це працює")
+            Text(L("onboarding.how.title"))
                 .font(.largeTitle.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
+                .multilineTextAlignment(.center)
             VStack(spacing: 12) {
-                featureRow("safari.fill", title: "Розширення Safari", text: "Ховає Reels і Shorts на сайтах Instagram, Facebook і YouTube.")
-                featureRow("square.stack.fill", title: "Вбудований браузер", text: "Ті самі фільтри прямо в Unreel, без налаштувань.")
-                featureRow("arrow.triangle.branch", title: "Команди", text: "Відкриваєш Instagram, а потрапляєш в Unreel.")
-            }
-            Card {
-                Label {
-                    Text("Чесно: оригінальні застосунки Instagram, Facebook і YouTube iOS змінювати не дозволяє. Unreel працює з їхніми вебверсіями.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.textSecondary)
-                } icon: {
-                    Image(systemName: "info.circle.fill").foregroundStyle(Theme.warning)
-                }
+                featureRow("rectangle.stack.badge.minus", title: L("onboarding.how.views.title"), text: L("onboarding.how.views.text"))
+                featureRow("apps.iphone", title: L("onboarding.how.native.title"), text: L("onboarding.how.native.text"))
+                featureRow("globe", title: L("onboarding.how.chrome.title"), text: L("onboarding.how.chrome.text"))
             }
         }
     }
@@ -69,11 +73,12 @@ struct OnboardingView: View {
     private var choosePlatforms: some View {
         @Bindable var model = model
         return OnboardingPage {
-            Text("Що фільтрувати?")
+            Text(L("onboarding.platforms.title"))
                 .font(.largeTitle.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
-            Text("Деталі можна змінити будь-коли в налаштуваннях.")
-                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+            Text(L("onboarding.platforms.text"))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             VStack(spacing: 12) {
                 ForEach(Platform.allCases) { platform in
                     Card {
@@ -81,86 +86,48 @@ struct OnboardingView: View {
                             HStack(spacing: 14) {
                                 PlatformIcon(platform: platform, size: 40)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(platform.displayName).font(.headline).foregroundStyle(Theme.textPrimary)
-                                    Text("Без \(platform.shortFormName)").font(.subheadline).foregroundStyle(Theme.textSecondary)
+                                    Text(verbatim: platform.displayName).font(.headline)
+                                    Text(L("home.platform.subtitle", platform.shortFormName))
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }
-                        .tint(Theme.violet)
                     }
                 }
             }
         }
     }
 
-    private var enableExtension: some View {
+    private var finish: some View {
         OnboardingPage {
-            Image(systemName: "safari.fill")
-                .font(.system(size: 56))
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 64))
                 .foregroundStyle(Theme.brandGradient)
-            Text("Увімкни розширення")
+                .padding(.top, 24)
+            Text(L("onboarding.finish.title"))
                 .font(.largeTitle.weight(.bold))
-                .foregroundStyle(Theme.textPrimary)
-            Card(padding: 20) {
-                VStack(alignment: .leading, spacing: 14) {
-                    StepRow(number: 1, text: "**Параметри** → **Програми** → **Safari** → **Розширення**")
-                    StepRow(number: 2, text: "**Unreel** → **Дозволити розширення**")
-                    StepRow(number: 3, text: "Дозволь доступ до instagram.com, facebook.com, youtube.com")
-                }
-            }
-            Text("Можна пропустити й користуватися вбудованим браузером.")
-                .font(.footnote)
-                .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
+            VStack(spacing: 12) {
+                featureRow("trash", title: L("onboarding.finish.delete.title"), text: L("onboarding.finish.delete.text"))
+                featureRow("hand.tap", title: L("onboarding.finish.quick.title"), text: L("onboarding.finish.quick.text"))
+            }
         }
     }
 
-    // MARK: Parts
-
     private func featureRow(_ symbol: String, title: String, text: String) -> some View {
         Card {
-            HStack(spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
                 Image(systemName: symbol)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Theme.brandGradient)
                     .frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).foregroundStyle(Theme.textPrimary)
-                    Text(text).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    Text(title).font(.headline)
+                    Text(text).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
         }
-    }
-
-    private var footer: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 8) {
-                ForEach(0..<pageCount, id: \.self) { index in
-                    Capsule()
-                        .fill(index == page ? AnyShapeStyle(Theme.brandGradient) : AnyShapeStyle(Theme.surfaceElevated))
-                        .frame(width: index == page ? 24 : 8, height: 8)
-                }
-            }
-            .animation(.spring(duration: 0.3), value: page)
-
-            if page == pageCount - 1 {
-                Button("Відкрити Параметри") {
-                    UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
-                }
-                .buttonStyle(SecondaryButtonStyle())
-            }
-
-            Button(page == pageCount - 1 ? "Почати" : "Далі") {
-                if page < pageCount - 1 {
-                    page += 1
-                } else {
-                    model.hasCompletedOnboarding = true
-                }
-            }
-            .buttonStyle(PrimaryButtonStyle())
-        }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 24)
     }
 }
 
@@ -173,7 +140,8 @@ private struct OnboardingPage<Content: View>: View {
                 content
             }
             .padding(.horizontal, 24)
-            .padding(.top, 48)
+            .padding(.top, 32)
+            .padding(.bottom, 48)
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
