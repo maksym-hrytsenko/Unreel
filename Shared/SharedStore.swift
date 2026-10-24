@@ -9,6 +9,7 @@ final class SharedStore: @unchecked Sendable {
         static let settings = "filterSettings"
         static let stats = "blockStats"
         static let extensionLastSeen = "extensionLastSeen"
+        static let language = "resolvedLanguage"
     }
 
     let defaults: UserDefaults
@@ -58,6 +59,14 @@ final class SharedStore: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(stats) {
             defaults.set(data, forKey: Key.stats)
         }
+    }
+
+    // MARK: Language
+
+    /// Resolved UI language code (`en`, `uk`, `ru`) chosen in the app, shared with the extension.
+    var languageCode: String {
+        get { defaults.string(forKey: Key.language) ?? "en" }
+        set { defaults.set(newValue, forKey: Key.language) }
     }
 
     // MARK: Extension heartbeat

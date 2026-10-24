@@ -70,6 +70,18 @@ struct FilterSettings: Codable, Equatable, Sendable {
     /// Foundation object suitable for `SFExtensionMessageKey` payloads.
     func jsonObject() -> Any { (try? JSONSerialization.jsonObject(with: jsonData())) ?? [:] }
 
+    /// Settings plus the UI language, in the shape the JS filter expects (`settings.language`).
+    func scriptPayload(language: String) -> [String: Any] {
+        var payload = jsonObject() as? [String: Any] ?? [:]
+        payload["language"] = language
+        return payload
+    }
+
+    func scriptPayloadJSON(language: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: scriptPayload(language: language), options: .sortedKeys)) ?? Data("{}".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+
     static func from(jsonObject: Any) -> FilterSettings? {
         guard JSONSerialization.isValidJSONObject(jsonObject),
               let data = try? JSONSerialization.data(withJSONObject: jsonObject) else { return nil }

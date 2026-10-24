@@ -7,6 +7,9 @@ let settings = {};
 async function load() {
   const response = await api.runtime.sendMessage({ type: "getSettings" });
   settings = (response && response.settings) || {};
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    el.textContent = globalThis.UnreelI18n.t(settings.language, el.dataset.i18n);
+  });
   document.querySelectorAll("input[data-platform]").forEach((input) => {
     const rules = settings[input.dataset.platform];
     input.checked = rules ? rules.enabled !== false : true;

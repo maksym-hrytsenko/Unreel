@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="uk">
+<html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="popup.css">
+  <script src="../content/i18n.js"></script>
   <script type="module" src="popup.js"></script>
 </head>
 <body>
@@ -11,7 +12,7 @@
     <img src="../images/icon-96.png" alt="" width="40" height="40">
     <div>
       <h1>Unreel</h1>
-      <p>Соцмережі без рілсів</p>
+      <p data-i18n="popupTagline"></p>
     </div>
   </header>
 
@@ -36,6 +37,6 @@
     </li>
   </ul>
 
-  <p class="hint">Детальні налаштування є в застосунку Unreel.</p>
+  <p class="hint" data-i18n="popupHint"></p>
 </body>
 </html>

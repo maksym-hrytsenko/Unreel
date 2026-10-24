@@ -41,6 +41,21 @@ enum Platform: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    /// Hosts the platform view may navigate to: the platform itself plus its sign-in providers.
+    /// Anything else opens in the default browser.
+    var allowedDomains: [String] {
+        switch self {
+        case .instagram: ["instagram.com", "facebook.com", "fbcdn.net"]
+        case .facebook: ["facebook.com", "fb.com", "messenger.com", "fbcdn.net", "instagram.com"]
+        case .youtube: ["youtube.com", "youtu.be", "google.com", "gstatic.com", "googleusercontent.com"]
+        }
+    }
+
+    func allows(host: String?) -> Bool {
+        guard let host = host?.lowercased() else { return false }
+        return allowedDomains.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
     /// JS file in `Extension/Resources/content` with this platform's rules.
     var scriptName: String { rawValue }
 

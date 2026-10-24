@@ -22,7 +22,7 @@
 
   // ---------- Environment bridge ----------
 
-  // In the in-app browser the app defines `__UNREEL_BRIDGE__` before this file runs.
+  // In the app's platform views the app defines `__UNREEL_BRIDGE__` before this file runs.
   const appBridge = globalThis.__UNREEL_BRIDGE__ || null;
   const extensionAPI = globalThis.browser || globalThis.chrome || null;
   const isExtension = !appBridge && !!(extensionAPI && extensionAPI.runtime && extensionAPI.runtime.sendMessage);
@@ -67,7 +67,10 @@
   let lastPath = null;
   let sweepTimer = null;
   let videoPauseTimer = null;
+  // UI language chosen in the app; travels as `settings.language`.
+  let language = null;
 
+  const tr = (key) => globalThis.UnreelI18n.t(language, key, { name: platform.shortFormName });
   const mergeRules = (settings) => ({ ...DEFAULT_RULES, ...((settings && platform && settings[platform.id]) || {}) });
 
   // ---------- CSS layer ----------
@@ -149,26 +152,30 @@
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `
       <style>
+        :host { --bg: #f2f2f7; --glow: #e9defc; --text: #1c1c1e; --muted: #6c6c70; --button: #e5e5ea; }
+        @media (prefers-color-scheme: dark) {
+          :host { --bg: #0b0912; --glow: #2a1747; --text: #f3f0fa; --muted: #a39cb8; --button: #1e1930; }
+        }
         .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
           justify-content: center; gap: 14px; padding: 32px; box-sizing: border-box; text-align: center;
-          background: radial-gradient(circle at 50% 35%, #2a1747 0%, #0b0912 65%);
-          color: #f3f0fa; font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+          background: radial-gradient(circle at 50% 35%, var(--glow) 0%, var(--bg) 65%);
+          color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
         .mark { width: 76px; height: 76px; border-radius: 22px; display: grid; place-items: center;
           background: linear-gradient(135deg, #ff5f6d, #8c5cf5); font-size: 36px; box-shadow: 0 12px 40px #8c5cf555; }
         h1 { font-size: 24px; margin: 8px 0 0; font-weight: 700; }
-        p { margin: 0; max-width: 320px; color: #a39cb8; }
+        p { margin: 0; max-width: 320px; color: var(--muted); }
         .row { display: flex; gap: 10px; margin-top: 12px; }
         button { appearance: none; border: 0; border-radius: 14px; padding: 13px 20px; font: 600 16px -apple-system, sans-serif; }
         .primary { background: linear-gradient(135deg, #ff5f6d, #8c5cf5); color: #fff; }
-        .secondary { background: #1e1930; color: #f3f0fa; }
+        .secondary { background: var(--button); color: var(--text); }
       </style>
       <div class="screen" role="dialog" aria-label="Unreel">
         <div class="mark">⏸︎</div>
-        <h1>${platform.shortFormName} приховано</h1>
-        <p>Unreel заблокував цю сторінку. Повідомлення, пости й звичайні відео доступні як завжди.</p>
+        <h1>${tr("blockedTitle")}</h1>
+        <p>${tr("blockedText")}</p>
         <div class="row">
-          <button class="secondary" data-action="back">Назад</button>
-          <button class="primary" data-action="home">На головну</button>
+          <button class="secondary" data-action="back">${tr("back")}</button>
+          <button class="primary" data-action="home">${tr("home")}</button>
         </div>
       </div>`;
     root.addEventListener("click", (event) => {
@@ -237,7 +244,7 @@
     event.preventDefault();
     event.stopImmediatePropagation();
     bridge.recordBlocked(1);
-    showToast(`${platform.shortFormName} заблоковано Unreel`);
+    showToast(tr("toast"));
   }
 
   function showToast(text) {
@@ -245,7 +252,7 @@
     toast.textContent = text;
     toast.style.cssText =
       "position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);" +
-      "z-index:2147483647;padding:10px 16px;border-radius:12px;background:#1e1930;color:#f3f0fa;" +
+      "z-index:2147483647;padding:10px 16px;border-radius:12px;background:#1c1c1e;color:#fff;" +
       "font:600 14px -apple-system,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:none;";
     document.documentElement.appendChild(toast);
     setTimeout(() => toast.remove(), 1800);
@@ -254,6 +261,7 @@
   // ---------- Lifecycle ----------
 
   function apply(settings) {
+    if (settings && settings.language) language = settings.language;
     rules = mergeRules(settings);
     if (!rules.enabled) {
       document.querySelectorAll("[data-unreel-hidden]").forEach((el) => el.removeAttribute("data-unreel-hidden"));
@@ -290,6 +298,7 @@
     rules = mergeRules(null);
     applyStyle();
     const cached = await bridge.loadCached();
+    if (cached && cached.language) language = cached.language;
     rules = mergeRules(cached);
     start();
 

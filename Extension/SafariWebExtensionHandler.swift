@@ -4,7 +4,7 @@ import SafariServices
 /// Answers native messages from `background.js`.
 ///
 /// Supported messages (`type`):
-/// - `getSettings` → `{ settings }`
+/// - `getSettings` → `{ settings }` (settings include `language`)
 /// - `setSettings` with `settings` → `{ settings }`
 /// - `recordBlocked` with `count` → `{ ok }`
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
@@ -25,17 +25,21 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     private func handle(_ message: [String: Any]) -> [String: Any] {
         switch message["type"] as? String {
         case "getSettings":
-            return ["settings": store.loadSettings().jsonObject(), "appGroup": store.isUsingAppGroup]
+            return ["settings": payload(), "appGroup": store.isUsingAppGroup]
         case "setSettings":
             if let raw = message["settings"], let settings = FilterSettings.from(jsonObject: raw) {
                 store.save(settings)
             }
-            return ["settings": store.loadSettings().jsonObject()]
+            return ["settings": payload()]
         case "recordBlocked":
             store.recordBlocked(count: message["count"] as? Int ?? 1)
             return ["ok": true]
         default:
             return ["error": "unknown message"]
         }
+    }
+
+    private func payload() -> [String: Any] {
+        store.loadSettings().scriptPayload(language: store.languageCode)
     }
 }
