@@ -97,14 +97,14 @@
       border-radius: 14px; background: rgba(128, 128, 128, 0.16); color: inherit;
       font: 600 14px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center;
     }
-    [data-unreel-collapsed] {
-      height: 32px !important; min-height: 0 !important; max-height: 32px !important;
-      overflow: hidden !important; position: relative !important;
-    }
+    /* Keeps the post's height: Facebook's mobile feed positions posts and decides when to load more
+       from their heights, so shrinking them stalled the feed. Only the content is covered. */
+    [data-unreel-collapsed] { position: relative !important; overflow: hidden !important; }
     [data-unreel-collapsed] > * { visibility: hidden !important; }
     [data-unreel-collapsed]::after {
       content: attr(data-unreel-label); visibility: visible; position: absolute; inset: 0;
-      display: flex; align-items: center; padding: 0 16px; color: #8a8d91;
+      display: flex; align-items: flex-start; justify-content: center; padding-top: 20px;
+      background: rgba(128, 128, 128, 0.08); color: #8a8d91;
       font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
     }
     [data-unreel-video-covered] { visibility: hidden !important; }
@@ -234,8 +234,8 @@
     if (cover) cover.remove();
   }
 
-  // Shrinks a post to a one-line "Hidden by Unreel" row instead of removing it. Used where the site
-  // loads more content only while there is something to scroll (Facebook's mobile feed).
+  // Covers a post with a "Hidden by Unreel" plate, keeping its size. Used where the site lays out
+  // and lazy-loads the feed from post heights (Facebook's mobile feed).
   function markCollapsed(el) {
     if (!el || el.hasAttribute("data-unreel-collapsed")) return;
     el.setAttribute("data-unreel-collapsed", "");

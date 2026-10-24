@@ -200,7 +200,7 @@ let cases: [TestCase] = [
         check: "(() => { const v = \(visible); return v('#feed') && !v('#ad') && v('#friend'); })()"
     ),
     TestCase(
-        name: "Facebook (real m.facebook.com markup): bare <span>Реклама</span> ad collapsed, group post kept",
+        name: "Facebook (real m.facebook.com markup): bare <span>Реклама</span> ad covered at full height, group post kept",
         url: "https://m.facebook.com/",
         html: """
         <div data-dcm-id="1" data-tracking-duration-id="13" data-mcomponent="MContainer" id="group" style="height:255px"><div dir="auto"><span>Free stuff in Prague</span></div></div>
@@ -209,7 +209,7 @@ let cases: [TestCase] = [
           <div data-mcomponent="TextArea"><div dir="auto" class="native-text"><span class="f5">Реклама</span><span>·</span></div></div>
         </div>
         """,
-        check: "(() => { const v = \(visible); const ad = document.getElementById('ad'); return v('#group') && !v('#ad') && ad.hasAttribute('data-unreel-collapsed') && ad.getAttribute('data-unreel-label') === 'Hidden by Unreel' && ad.getBoundingClientRect().height <= 32; })()"
+        check: "(() => { const v = \(visible); const ad = document.getElementById('ad'); return v('#group') && !v('#ad') && ad.hasAttribute('data-unreel-collapsed') && ad.getAttribute('data-unreel-label') === 'Hidden by Unreel' && ad.getBoundingClientRect().height >= 700; })()"
     ),
     TestCase(
         name: "Facebook: recycled post container is re-checked when its content changes",
