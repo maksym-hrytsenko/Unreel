@@ -1,6 +1,6 @@
 # Архітектура Unreel
 
-_Версія 1.1. Вбудований браузер замінено на прив'язані до домену вікна соцмереж, додано системну тему й вибір мови._
+_Версія 1.2. Додано головний вимикач, блокування вимкнення на час, плашки замість рілсів у повідомленнях і стрічку лише з підписок._
 
 ## Огляд
 
@@ -92,6 +92,35 @@ Unreel/
 ```
 
 Нові поля додаємо з дефолтом у `init(from:)`. Невідомі поля (як-от `language`) декодер ігнорує.
+
+## Блокування вимкнення (v1.2)
+
+```
+          startLock(until:)                      settings.didSet
+ UI ───────────────► AppModel ──────────────────► tightened(toAtLeast: old)   (лише суворіше)
+                       │  persist(lock:)
+                       ├──► Keychain (LockKeychain)   ← переживає перевстановлення
+                       └──► App Group (SharedStore.lock) ──► SafariWebExtensionHandler (теж tightened)
+
+ LockStatus.of(lock, clock: TrustedClock)
+   TrustedClock.now():
+     anchor{date, monotonicNanos, bootSession} + (CLOCK_MONOTONIC − anchor) → verified
+     інша сесія завантаження → max(wall, anchor.date), unverified → замок не знімається
+   NetworkTime.fetch() (HEAD apple.com / google.com, заголовок Date) → anchor(at:)
+```
+
+- `FilterSettings.tightened(toAtLeast:)` — єдина точка правил «що суворіше». Для кожного поля визначено, яке значення суворіше (`true` для всіх, крім `shortsAsRegularVideo`).
+- `AppModel.settings.didSet` під `@Observable` повторно входить у себе при присвоєнні, тому присвоєння відбувається лише якщо значення змінюється.
+- Замок можна лише подовжити (`ProtectionLock.merged`).
+- Тести: `tools/run_lock_tests.sh` (16 перевірок: посилення, міграція, годинник, перезавантаження, злиття).
+
+## Повідомлення та стрічка (v1.2)
+
+- Платформа описує `messages: { isMessagePath, reelSelector }`. `core.js → blockReelsInMessages()` позначає посилання на рілси атрибутом `data-unreel-reel-blocked`; CSS ховає вміст, вимикає дотики й показує `::after` з локалізованим «Рілс заблоковано».
+- `css(rules, path)` отримує шлях: у повідомленнях рілси не ховаються, а замінюються плашкою.
+- `redirect(url, rules)`: Instagram `/` → `/?variant=following`, `/explore/` → `/explore/search/`; Facebook `/`, `/home.php` → `home.php?sk=h_chr`. Захист від циклів: не більше 3 переходів на ту саму адресу за 10 с (`sessionStorage`).
+- Початкова сторінка у Swift: `Platform.homeURL(rules:filtering:)`.
+- Тести фільтра: `swift tools/test_filters.swift` (11 сценаріїв у WKWebView на фікстурах під реальними адресами).
 
 ## Мова та оформлення
 

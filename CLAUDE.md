@@ -24,6 +24,8 @@
 - Фільтрація має **єдине джерело**: `Extension/Resources/content/*.js`. Ці ж файли копіюються в застосунок для вікон соцмереж. Не дублюй логіку у Swift, хіба що `Platform.isShortFormPath` як запасний guard для навігації.
 - **Вікна соцмереж — не браузер.** Не додавай адресний рядок, «вперед», «відкрити сайт» тощо. Навігація обмежена `Platform.allowedDomains`, решта відкривається в браузері за замовчуванням. Новий домен входу додавай туди свідомо.
 - Головний сценарій — вікна в застосунку (користувач працює з Chrome). Розширення Safari необов'язкове.
+- **Блокування (lock).** Будь-яке нове поле налаштувань обов'язково класифікуй у `PlatformRules.tightened` / `FilterSettings.tightened` (яке значення суворіше), інакше блокування можна обійти. Усі записи налаштувань ідуть через `AppModel.settings` (застосунок) або `SharedStore.saveRespectingLock` (розширення); не пиши в `SharedStore.save` в обхід них.
+- Час для блокування — лише `TrustedClock.now()`, ніколи `Date()`.
 - Формат JSON налаштувань однаковий для Swift (`FilterSettings`) і JS (`DEFAULT_RULES` у `core.js`). Якщо змінюєш одне, синхронно зміни й інше.
 - Нові поля налаштувань задавай з дефолтом при декодуванні (`decodeIfPresent`).
 
@@ -33,6 +35,12 @@
 - Екран блокування й popup у JS мають обидві теми через `prefers-color-scheme`.
 - JS: ES2020, без збірки й залежностей, `"use strict"`, усе в namespace `globalThis.Unreel`.
 - CSS-селектори для кожної платформи тримай у файлі цієї платформи й групуй за налаштуванням (`hideTab`, `hideInFeed`, …).
+
+## Тести
+- `swift tools/test_filters.swift`: фікстури у WKWebView під реальними адресами. Додавай кейс на кожне нове правило фільтра.
+- `./tools/run_lock_tests.sh`: unit-тести блокування й налаштувань.
+- DEBUG-аргументи запуску: `-UnreelDebugOpen <platform>`, `-UnreelDebugURL <url>`, `-UnreelDebugShortsAsVideo YES|NO`, `-UnreelDebugLock <seconds>`, `-UnreelDebugTryDisable YES`.
+- Перевірка ключів локалізації: усі `L("…")` мають бути в `en/uk/ru` `Localizable.strings`, а набори ключів трьох мов мають збігатися.
 
 ## Коли сайти змінюють верстку
 1. Відкрий сайт у Safari на Mac з User-Agent iPhone (Develop → User Agent) або в симуляторі.
