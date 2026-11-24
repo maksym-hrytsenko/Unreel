@@ -1,6 +1,6 @@
 # Архітектура Unreel
 
-_Версія 1.2. Додано головний вимикач, блокування вимкнення на час, плашки замість рілсів у повідомленнях і стрічку лише з підписок._
+_Версія 1.3. Додано блокування рілсів і шортсів за посиланнями (`ShortFormLink`, Content Blocker, екран «Рілс заблоковано» з «Відкрити допис без відео»); сторіс більше не фільтруються. Див. `docs/LINKS.md`._
 
 ## Огляд
 
@@ -31,7 +31,9 @@ _Версія 1.2. Додано головний вимикач, блокува�
 1. **Вікна соцмереж у застосунку** (`PlatformSession`): основний сценарій. Скрипти впроваджуються як `WKUserScript` в ізольований світ `WKContentWorld.defaultClient`.
 2. **Розширення Safari**: необов'язкове, для тих, хто відкриває сайти в Safari.
 
-У Google Chrome на iOS впроваджувати код неможливо (див. `docs/RESEARCH.md`, 3.7).
+Третє місце — **Content Blocker «Unreel: посилання»** (`ContentBlocker/`, `UnreelContentBlocker.appex`). Він не використовує JS: правила WebKit генерує `ShortFormLink.contentBlockerRules` з налаштувань у App Group. Блокує завантаження сторінок рілсів і шортсів у Safari та у вбудованих вікнах Safari (`SFSafariViewController`) інших застосунків.
+
+У Google Chrome на iOS впроваджувати код неможливо (див. `docs/RESEARCH.md`, 3.7, і `docs/LINKS.md`).
 
 ## Структура репозиторію
 
@@ -58,6 +60,9 @@ Unreel/
 │   └── Resources/
 │       ├── manifest.json, background.js   # копіюються в корінь .appex
 │       ├── content/            # i18n.js, core.js, instagram.js, facebook.js, youtube.js
+├── ContentBlocker/             # Таргет Content Blocker «Unreel: посилання»
+├── Shared/                     # Лише Foundation: Platform, FilterSettings, ShortFormLink, SharedStore, ProtectionLock
+├── tools/fixtures/links.json   # Посилання, що мають і не мають блокуватися (Swift і JS)
 │       ├── popup/
 │       ├── images/
 │       └── _locales/
@@ -74,9 +79,9 @@ Unreel/
 | Не стрибати в нативні застосунки | Схеми `instagram://`, `youtube://`, `intent://` скасовуються; дозвіл без universal links (`allow + 2`) |
 | Сесія | Один `WKWebView` на мережу; `WKWebsiteDataStore.default()` зберігає вхід |
 | Вхід Google | User agent мобільного Safari |
-| Запасний guard | `Platform.isShortFormPath` для повних завантажень сторінок |
+| Посилання на рілси | `ShortFormLink.platform(of:)` для повних завантажень сторінок. Відкрите ззовні, перенаправленням чи в порожньому вікні: `loadHTMLString` з порожнім документом під адресою рілса, на якому `core.js` малює екран блокування (лічильник збільшує JS). Натискання на сторінці, що вже відкрита: `.cancel` і сповіщення |
 
-Дозволені домени: Instagram — `instagram.com`, `facebook.com` (вхід через FB); Facebook — `facebook.com`, `fb.com`, `messenger.com`; YouTube — `youtube.com`, `youtu.be`, `google.com` (вхід і згода на cookies).
+Дозволені домени: Instagram — `instagram.com`, `instagr.am`, `facebook.com` (вхід через FB); Facebook — `facebook.com`, `fb.com`, `messenger.com`; YouTube — `youtube.com`, `youtu.be`, `google.com` (вхід і згода на cookies).
 
 ## Модель налаштувань
 
@@ -129,7 +134,9 @@ Unreel/
 | Приховати (`display:none`) | `data-unreel-hidden` | Кнопки, полиці, Instagram-пости | Звичайний випадок |
 | Закрити плашкою «Приховано Unreel» **без зміни висоти** | `data-unreel-collapsed` | Пости в стрічці Facebook | m.facebook.com розкладає стрічку й вирішує, коли вантажити нові пости, за висотою постів. І видалення, і згортання до рядка зупиняли підвантаження (перевірено знімками 24.10.2026) |
 | (усі мітки) | `data-unreel-signature` | Будь-який прихований/згорнутий елемент | Віртуальні стрічки підставляють новий пост у старий елемент; `releaseRecycled()` знімає мітку, якщо відбиток вмісту змінився |
-| Закрити відео плашкою | `data-unreel-video-covered` + `[data-unreel-cover]` | Вбудовані плеєри рілсів (Direct, сторіс) | `<video>` не підтримує `::after`, тому плашка — сусідній елемент |
+| Закрити відео плашкою | `data-unreel-video-covered` + `[data-unreel-cover]` | Вбудовані плеєри рілсів у Direct і профілі; допис, відкритий «без відео» | `<video>` не підтримує `::after`, тому плашка — сусідній елемент |
+
+Сторіс не фільтруються: Instagram пропускає `/stories/…` у CSS і `sweep` (сторіс з музикою містять посилання `/reels/audio/…`, яке раніше закривало відео), Facebook пропускає `/stories/…` повністю і не згортає стрічку сторіс на головній.
 
 ## Мова та оформлення
 
@@ -145,14 +152,17 @@ Unreel/
 | Мітки | Ховає пункти навігації з текстом/`aria-label` «Reels», «Shorts» | `MutationObserver` з тротлінгом |
 | URL-guard | Перевіряє `location.pathname` (polling 400 мс + `popstate`) | SPA-навігація |
 | Перехоплення кліків | `click` у capture-фазі на посиланнях `/reel/`, `/shorts/` | До переходу |
-| Екран блокування | Shadow DOM, світла/темна тема за `prefers-color-scheme`, локалізований, ставить `<video>` на паузу | Відкрито заблокований URL |
+| Екран блокування | Shadow DOM, світла/темна тема за `prefers-color-scheme`, локалізований, ставить `<video>` на паузу. Для рілса чи шортса: «Рілс заблоковано», «Назад» і «Відкрити допис без відео» (`alternativeFor`) або «На головну». Стан дублюється в атрибутах хоста (`data-kind`, `data-alternative`) для тестів | Відкрито заблокований URL |
+| «Без відео» | ID з `alternativeFor` зберігається в `sessionStorage` (`unreelNoVideo`); на сторінках з цим ID відео закриваються, екран блокування не показується | Після кнопки «Відкрити допис без відео» |
 
-Платформа реєструється через `Unreel.register({ id, hosts, shortFormName, css(rules), isBlockedPath(path), labels, redirect?, sweep? })`.
+Платформа реєструється через `Unreel.register({ id, hosts, linkHosts, shortFormName, itemKind, css(rules, path), isShortFormPath(path), isExtraBlockedPath?(path, rules), alternativeFor?(path), labels, messages?, redirect?, sweep? })`. `Unreel.classifyLink(href)` класифікує будь-яке посилання незалежно від поточної сторінки (тести).
 
 ## Швидкі дії та Команди
 
 - `QuickActions.update` виставляє динамічні `UIApplicationShortcutItem` для ввімкнених мереж. Обробку виконують `AppDelegate` (холодний старт) і `SceneDelegate`.
 - `OpenPlatformIntent` («Відкрити без рілсів») і URL-схема `unreel://open/<platform>` відкривають `PlatformScreen` через `AppModel.open`.
+- `OpenLinkIntent` («Відкрити посилання в Unreel») і `unreel://open?url=<посилання>` викликають `AppModel.openLink`: вікно потрібної мережі з цим посиланням (рілс одразу заблокований), інші сайти — у браузері за замовчуванням.
+- Зміни налаштувань (`AppModel.settings.didSet`, `SafariWebExtensionHandler` для popup) викликають `SFContentBlockerManager.reloadContentBlocker`.
 
 ## Обмеження підпису (Personal Team)
 - Профіль діє 7 днів.

@@ -21,7 +21,9 @@
 
 ## Архітектура (коротко, див. docs/ARCHITECTURE.md)
 - `Shared/` компілюється в обидва таргети: лише Foundation, без UIKit і SwiftUI.
-- Фільтрація має **єдине джерело**: `Extension/Resources/content/*.js`. Ці ж файли копіюються в застосунок для вікон соцмереж. Не дублюй логіку у Swift, хіба що `Platform.isShortFormPath` як запасний guard для навігації.
+- Фільтрація має **єдине джерело**: `Extension/Resources/content/*.js`. Ці ж файли копіюються в застосунок для вікон соцмереж. Не дублюй логіку у Swift.
+- **Виняток — правила посилань.** Які адреси є рілсами/шортсами, описано двічі: `Shared/ShortFormLink.swift` (guard навігації й Content Blocker) і `isShortFormPath` / `linkHosts` у JS платформи. Змінюєш одне — зміни інше й додай приклади в `tools/fixtures/links.json` (і ті, що мають блокуватися, і ті, що ні). Правила тримай вузькими: пости, профілі, довгі відео й сайти ніколи не блокуються. Content Blocker не підтримує `|` у регулярних виразах. Деталі: `docs/LINKS.md`.
+- **Сторіс не фільтруємо** (Instagram і Facebook): жодних правил для `/stories/…` і стрічки сторіс. Блокуємо лише рілси й шортси.
 - **Вікна соцмереж — не браузер.** Не додавай адресний рядок, «вперед», «відкрити сайт» тощо. Навігація обмежена `Platform.allowedDomains`, решта відкривається в браузері за замовчуванням. Новий домен входу додавай туди свідомо.
 - Головний сценарій — вікна в застосунку (користувач працює з Chrome). Розширення Safari необов'язкове.
 - **Блокування (lock).** Будь-яке нове поле налаштувань обов'язково класифікуй у `PlatformRules.tightened` / `FilterSettings.tightened` (яке значення суворіше), інакше блокування можна обійти. Усі записи налаштувань ідуть через `AppModel.settings` (застосунок) або `SharedStore.saveRespectingLock` (розширення); не пиши в `SharedStore.save` в обхід них.
@@ -39,6 +41,8 @@
 ## Тести
 - `swift tools/test_filters.swift`: фікстури у WKWebView під реальними адресами. Додавай кейс на кожне нове правило фільтра.
 - `./tools/run_lock_tests.sh`: unit-тести блокування й налаштувань.
+- `./tools/run_link_tests.sh`: `ShortFormLink` і правила Content Blocker на `tools/fixtures/links.json` + компіляція правил WebKit.
+- Таргети: `Unreel`, `UnreelExtension` (Safari Web Extension), `UnreelContentBlocker` («Unreel: посилання»). `Shared/` компілюється в усі три.
 - DEBUG-аргументи запуску: `-UnreelDebugOpen <platform>`, `-UnreelDebugURL <url>`, `-UnreelDebugShortsAsVideo YES|NO`, `-UnreelDebugLock <seconds>`, `-UnreelDebugTryDisable YES`.
 - Перевірка ключів локалізації: усі `L("…")` мають бути в `en/uk/ru` `Localizable.strings`, а набори ключів трьох мов мають збігатися.
 
