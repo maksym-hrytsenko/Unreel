@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SafariServices
 import SwiftUI
 
 /// Screens pushed on the main navigation stack besides guides and platform settings.
@@ -37,6 +38,7 @@ final class AppModel {
             store.save(settings)
             platforms.apply(settings: settings, language: language.resolvedCode)
             QuickActions.update(for: settings)
+            Self.reloadContentBlocker()
         }
     }
 
@@ -94,6 +96,7 @@ final class AppModel {
         platforms = PlatformSessions(settings: settings, language: language.resolvedCode)
         platforms.onBlocked = { [weak self] count in self?.recordBlocked(count: count) }
         applyLanguage()
+        Self.reloadContentBlocker()
 
         #if DEBUG
         // Launch arguments for lock checks: `-UnreelDebugLock 3600 -UnreelDebugTryDisable YES`
@@ -205,9 +208,32 @@ final class AppModel {
         }
     }
 
-    /// Handles `unreel://open/<platform>`.
+    /// Opens a link in the matching platform view, where reels and Shorts get the block screen
+    /// (with "Open post without video"). Links to other sites go to the default browser.
+    func openLink(_ url: URL) {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
+        guard let platform = ShortFormLink.platform(forHost: url.host) else {
+            UIApplication.shared.open(url)
+            return
+        }
+        open(platform)
+        platforms.session(for: platform).load(url)
+    }
+
+    /// The content blocker reads settings from the App Group; ask Safari to rebuild its rules.
+    static func reloadContentBlocker() {
+        SFContentBlockerManager.reloadContentBlocker(withIdentifier: ShortFormLink.contentBlockerIdentifier) { _ in }
+    }
+
+    /// Handles `unreel://open/<platform>` and `unreel://open?url=<link>`.
     func handle(url: URL) {
         guard url.scheme == "unreel" else { return }
+        if url.host == "open",
+           let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value,
+           let target = URL(string: link) {
+            openLink(target)
+            return
+        }
         let target = url.host == "open" ? url.pathComponents.dropFirst().first : url.host
         if let target, let platform = Platform(rawValue: target.lowercased()) {
             open(platform)

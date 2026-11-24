@@ -55,7 +55,7 @@ enum Platform: String, CaseIterable, Codable, Identifiable, Sendable {
     /// Anything else opens in the default browser.
     var allowedDomains: [String] {
         switch self {
-        case .instagram: ["instagram.com", "facebook.com", "fbcdn.net"]
+        case .instagram: ["instagram.com", "instagr.am", "facebook.com", "fbcdn.net"]
         case .facebook: ["facebook.com", "fb.com", "messenger.com", "fbcdn.net", "instagram.com"]
         case .youtube: ["youtube.com", "youtu.be", "google.com", "gstatic.com", "googleusercontent.com"]
         }
@@ -68,20 +68,4 @@ enum Platform: String, CaseIterable, Codable, Identifiable, Sendable {
 
     /// JS file in `Extension/Resources/content` with this platform's rules.
     var scriptName: String { rawValue }
-
-    static func matching(host: String?) -> Platform? {
-        guard let host = host?.lowercased() else { return nil }
-        return allCases.first { host == $0.domain || host.hasSuffix("." + $0.domain) }
-    }
-
-    /// Native fallback of `isBlockedPath` from the JS rules; used only for real page loads in the in-app browser.
-    func isShortFormPath(_ path: String) -> Bool {
-        let path = path.lowercased()
-        switch self {
-        case .instagram, .facebook:
-            return path.range(of: #"(^|/)reels?(/|$)"#, options: .regularExpression) != nil
-        case .youtube:
-            return path.range(of: #"(^|/)shorts(/|$)"#, options: .regularExpression) != nil
-        }
-    }
 }

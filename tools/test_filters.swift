@@ -17,11 +17,19 @@ struct TestCase {
     let url: String
     let html: String
     var settings = #"{"language":"en"}"#
+    /// JS run at document start before the filter (e.g. to seed sessionStorage).
+    var setup: String?
     /// JS expression evaluated after the filter ran; must return `true`.
     var check: String?
     /// Expected URL the filter redirects to (prefix match).
     var expectedRedirect: String?
 }
+
+/// Links that must and must not be blocked; shared with tools/LinkTests (Swift `ShortFormLink`).
+let linkFixtures = try! String(contentsOf: root.appendingPathComponent("tools/fixtures/links.json"), encoding: .utf8)
+
+/// The block screen's host element (its content is a closed shadow root; state is mirrored in attributes).
+let blockScreen = "document.getElementById('unreel-block-screen')"
 
 /// Shown to the user: not removed and not collapsed into a "Hidden by Unreel" row.
 let visible = "(s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && !e.closest('[data-unreel-collapsed]'); }"
@@ -107,10 +115,119 @@ let cases: [TestCase] = [
         check: "(() => { const v = \(visible); return v('#friend') && !v('#pymk') && !v('#ad') && !v('#reels'); })()"
     ),
     TestCase(
-        name: "Instagram: reel re-shared to a story is covered and paused",
+        name: "Instagram: stories are not filtered, even a reel re-shared to a story",
         url: "https://www.instagram.com/stories/someone/123/",
-        html: #"<section><div id="media"><video id="v" src="" muted></video></div><a href="/reel/XYZ/">Watch reel</a><textarea>Reply</textarea></section>"#,
-        check: "document.getElementById('v').hasAttribute('data-unreel-video-covered') && !!document.querySelector('#media [data-unreel-cover]') && document.getElementById('v').paused"
+        html: #"<section><div id="media"><video id="v" src="" muted></video></div><a id="watch" href="/reel/XYZ/">Watch reel</a><textarea>Reply</textarea></section>"#,
+        check: "(() => { const v = \(visible); return !document.querySelector('[data-unreel-cover]') && !document.getElementById('v').hasAttribute('data-unreel-video-covered') && v('#watch') && !\(blockScreen); })()"
+    ),
+    TestCase(
+        name: "Instagram: story with a music sticker (/reels/audio/ link) keeps its video",
+        url: "https://www.instagram.com/stories/someone/125/",
+        html: #"<section><div id="story"><div><video id="v" src=""></video><div><a href="/someone/">someone</a><a href="/reels/audio/123456/">Song · Artist</a></div></div></div><textarea>Reply</textarea></section>"#,
+        check: "!document.querySelector('[data-unreel-cover]') && !document.getElementById('v').hasAttribute('data-unreel-video-covered')"
+    ),
+    TestCase(
+        name: "Instagram: stories tray on the feed stays visible",
+        url: "https://www.instagram.com/?variant=following",
+        html: #"<main><div id="tray" role="menu"><a id="story" href="/stories/friend/1/"><img></a></div><article id="post"><a href="/p/2/">p</a></article></main>"#,
+        check: "(() => { const v = \(visible); return v('#tray') && v('#story') && v('#post'); })()"
+    ),
+    TestCase(
+        name: "Facebook: stories viewer is not filtered",
+        url: "https://m.facebook.com/stories/123456/UzpfSTEw/",
+        html: #"<div data-tracking-duration-id="1" id="story" style="height:700px"><video style="width:200px;height:360px;display:block"></video><span dir="auto">Reels</span></div>"#,
+        check: "(() => { const v = \(visible); return v('#story') && !\(blockScreen); })()"
+    ),
+    TestCase(
+        name: "Facebook: stories tray with a vertical video preview is not collapsed",
+        url: "https://m.facebook.com/",
+        html: """
+        <div data-tracking-duration-id="1" id="tray" style="height:220px"><a href="/stories/111/abc/"><video style="width:110px;height:200px;display:block"></video></a><span>1 млн</span></div>
+        <div data-tracking-duration-id="2" id="vertical" style="height:400px"><video style="width:200px;height:360px;display:block"></video></div>
+        """,
+        check: "(() => { const v = \(visible); return v('#tray') && !v('#vertical'); })()"
+    ),
+    TestCase(
+        name: "Instagram link: reel opened from a link shows “Reel blocked” with “Open post without video”",
+        url: "https://www.instagram.com/reel/C1a2B3c4D5e/?igsh=abc",
+        html: #"<main><video id="v" autoplay muted src=""></video></main>"#,
+        check: "(() => { const s = \(blockScreen); return !!s && s.getAttribute('data-kind') === 'short-form' && s.getAttribute('data-alternative') === '/p/C1a2B3c4D5e/' && document.getElementById('v').paused; })()"
+    ),
+    TestCase(
+        name: "Instagram link: post opened “without video” shows caption with the video covered",
+        url: "https://www.instagram.com/p/C1a2B3c4D5e/",
+        html: #"<main><div id="media"><video id="v" src=""></video></div><span id="caption">caption</span></main>"#,
+        setup: "sessionStorage.setItem('unreelNoVideo', JSON.stringify(['C1a2B3c4D5e']));",
+        check: "(() => { const v = \(visible); return !\(blockScreen) && document.getElementById('v').hasAttribute('data-unreel-video-covered') && v('#caption'); })()"
+    ),
+    TestCase(
+        name: "Instagram link: the same reel after “without video” is covered, not blocked; another reel is blocked",
+        url: "https://www.instagram.com/reel/C1a2B3c4D5e/",
+        html: #"<main><div><video id="v" src=""></video></div></main>"#,
+        setup: "sessionStorage.setItem('unreelNoVideo', JSON.stringify(['C1a2B3c4D5e']));",
+        check: """
+        new Promise((resolve) => {
+          const firstOk = !\(blockScreen) && document.getElementById('v').hasAttribute('data-unreel-video-covered');
+          history.pushState({}, '', '/reel/Zz9Yy8Xx7Ww/');
+          setTimeout(() => resolve(firstOk && !!\(blockScreen) && \(blockScreen).getAttribute('data-alternative') === '/p/Zz9Yy8Xx7Ww/'), 700);
+        })
+        """
+    ),
+    TestCase(
+        name: "Instagram link: regular post with a video is not blocked or covered",
+        url: "https://www.instagram.com/p/C1a2B3c4D5e/",
+        html: #"<main><article><video id="v" src=""></video><a href="/someone/">someone</a></article></main>"#,
+        check: "!\(blockScreen) && !document.getElementById('v').hasAttribute('data-unreel-video-covered')"
+    ),
+    TestCase(
+        name: "Instagram link: profile page is not blocked",
+        url: "https://www.instagram.com/someone/",
+        html: #"<main><a href="/p/1/">p</a></main>"#,
+        check: "!\(blockScreen)"
+    ),
+    TestCase(
+        name: "YouTube link: Short shows “Short blocked” with the watch page as alternative",
+        url: "https://m.youtube.com/shorts/dQw4w9WgXcQ",
+        html: #"<video id="v" src=""></video>"#,
+        settings: #"{"language":"uk"}"#,
+        check: "(() => { const s = \(blockScreen); return !!s && s.getAttribute('data-alternative') === '/watch?v=dQw4w9WgXcQ'; })()"
+    ),
+    TestCase(
+        name: "YouTube link: regular video is not blocked",
+        url: "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+        html: #"<video id="v" src=""></video>"#,
+        check: "!\(blockScreen) && !document.getElementById('v').hasAttribute('data-unreel-video-covered')"
+    ),
+    TestCase(
+        name: "Facebook link: reel is blocked with only Back / Home",
+        url: "https://m.facebook.com/reel/1234567890123456/",
+        html: #"<video src=""></video>"#,
+        check: "(() => { const s = \(blockScreen); return !!s && s.getAttribute('data-kind') === 'short-form' && !s.hasAttribute('data-alternative'); })()"
+    ),
+    TestCase(
+        name: "Facebook link: post, long video and share links stay open",
+        url: "https://www.facebook.com/watch/?v=1234567890",
+        html: #"<video id="v" src=""></video>"#,
+        check: "!\(blockScreen) && !document.getElementById('v').hasAttribute('data-unreel-video-covered')"
+    ),
+    TestCase(
+        name: "Links: JS classifier matches tools/fixtures/links.json",
+        url: "https://www.instagram.com/p/fixture/",
+        html: "<main></main>",
+        check: """
+        (() => { const cases = \(linkFixtures);
+          const wrong = cases.filter((c) => { const r = Unreel.classifyLink(c.url);
+            if (c.platform === null) return r !== null;
+            return !r || r.platform !== c.platform || r.blocked !== c.blocked || r.alternative !== (c.alternative || null); });
+          return wrong.length === 0 || JSON.stringify(wrong.map((c) => [c.url, Unreel.classifyLink(c.url)])); })()
+        """
+    ),
+    TestCase(
+        name: "Links: protection off never shows the block screen",
+        url: "https://www.instagram.com/reel/C1a2B3c4D5e/",
+        html: "<main></main>",
+        settings: #"{"language":"en","protectionEnabled":false}"#,
+        check: "!\(blockScreen)"
     ),
     TestCase(
         name: "Instagram: regular story video is not covered",
@@ -293,7 +410,7 @@ final class Runner: NSObject, WKNavigationDelegate {
         configuration.websiteDataStore = .nonPersistent()
         let controller = configuration.userContentController
         let bridge = "globalThis.__UNREEL_BRIDGE__ = { settings: \(test.settings) };"
-        for source in [bridge] + scripts {
+        for source in [test.setup, bridge].compactMap({ $0 }) + scripts {
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         }
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)

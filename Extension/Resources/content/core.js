@@ -26,6 +26,12 @@
   const URL_POLL_MS = 400;
   const REDIRECT_GUARD_MS = 10000;
   const SWEEP_DELAY_MS = 150;
+  const NO_VIDEO_KEY = "unreelNoVideo";
+  const NO_VIDEO_LIMIT = 20;
+
+  // Every platform definition, including ones for other sites: `classifyLink` needs them all.
+  const definitions = [];
+  const hostMatches = (hostname, hosts) => hosts.some((h) => hostname === h || hostname.endsWith("." + h));
 
   // ---------- Environment bridge ----------
 
@@ -78,6 +84,13 @@
   let language = null;
 
   const tr = (key) => globalThis.UnreelI18n.t(language, key, { name: platform.shortFormName });
+  // "Reel" or "Short" wording for single blocked items.
+  const itemKey = (reelKey, shortKey) => (platform.itemKind === "short" ? shortKey : reelKey);
+
+  // Short-form pages, plus platform extras such as Instagram's Explore grid.
+  function isBlockedPath(path) {
+    return platform.isShortFormPath(path) || !!(platform.isExtraBlockedPath && platform.isExtraBlockedPath(path, rules));
+  }
   function mergeRules(settings) {
     const merged = { ...DEFAULT_RULES, ...((settings && platform && settings[platform.id]) || {}) };
     // Master switch from the app: protection off means no filtering at all.
@@ -159,7 +172,7 @@
     applyStyle();
     hideByLabels();
     blockReelsInMessages();
-    blockReelsInStories();
+    coverNoVideoPage();
     if (platform.sweep) {
       try {
         platform.sweep(rules, markHidden, { coverVideo, collapse: markCollapsed });
@@ -190,16 +203,31 @@
     });
   }
 
-  // A reel shared to a story plays as the story's own video; cover it when the story links to a reel.
-  function blockReelsInStories() {
-    const stories = platform.stories;
-    const active = (rules.blockInMessages || rules.hideInFeed) && stories && stories.isStoryPath(location.pathname);
-    const hasReel = active && !!document.querySelector(stories.reelSelector);
-    if (!active) return;
-    document.querySelectorAll("video").forEach((video) => {
-      if (hasReel) coverVideo(video);
-      else uncoverVideo(video);
-    });
+  // ---------- "Open post without video" ----------
+  // The block screen can open a blocked reel as its regular post page. Its media ID is remembered for the
+  // tab (sessionStorage), and any page containing that ID shows caption and comments with videos covered.
+
+  function noVideoIds() {
+    try {
+      const ids = JSON.parse(sessionStorage.getItem(NO_VIDEO_KEY) || "[]");
+      return Array.isArray(ids) ? ids : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function rememberNoVideo(id) {
+    const ids = noVideoIds().filter((known) => known !== id);
+    ids.push(id);
+    try {
+      sessionStorage.setItem(NO_VIDEO_KEY, JSON.stringify(ids.slice(-NO_VIDEO_LIMIT)));
+    } catch (_) {}
+  }
+
+  const isNoVideoPage = () => noVideoIds().some((id) => location.href.includes(id));
+
+  function coverNoVideoPage() {
+    if (isNoVideoPage()) document.querySelectorAll("video").forEach(coverVideo);
   }
 
   // ---------- Video cover ----------
@@ -227,7 +255,7 @@
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
     const cover = document.createElement("div");
     cover.setAttribute("data-unreel-cover", "");
-    cover.textContent = tr("reelBlocked");
+    cover.textContent = tr(itemKey("reelBlocked", "shortBlocked"));
     host.appendChild(cover);
   }
 
@@ -287,10 +315,26 @@
     });
   }
 
-  function showBlockScreen() {
-    if (document.getElementById(OVERLAY_ID)) return;
+  // Neutral screen instead of a short-form page: "Reel blocked", "Back" and, when the platform has one,
+  // "Open post without video". Rebuilt when the blocked path changes (the SPA moved to another reel).
+  function showBlockScreen(path) {
+    const existing = document.getElementById(OVERLAY_ID);
+    if (existing && existing.getAttribute("data-path") === path) return;
+    hideBlockScreen();
+
+    const shortForm = platform.isShortFormPath(path);
+    const alternative = shortForm && platform.alternativeFor ? platform.alternativeFor(path) : null;
+    const title = shortForm ? tr(itemKey("reelBlockedTitle", "shortBlockedTitle")) : tr("blockedTitle");
+    const text = shortForm ? tr("linkBlockedText") : tr("blockedText");
+    const primary = alternative
+      ? `<button class="primary" data-action="alternative">${tr("openWithoutVideo")}</button>`
+      : `<button class="primary" data-action="home">${tr("home")}</button>`;
+
     const host = document.createElement("div");
     host.id = OVERLAY_ID;
+    host.setAttribute("data-path", path);
+    host.setAttribute("data-kind", shortForm ? "short-form" : "page");
+    if (alternative) host.setAttribute("data-alternative", alternative.path);
     host.style.cssText = "position:fixed;inset:0;z-index:2147483647;";
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `
@@ -307,18 +351,18 @@
           background: linear-gradient(135deg, #ff5f6d, #8c5cf5); font-size: 36px; box-shadow: 0 12px 40px #8c5cf555; }
         h1 { font-size: 24px; margin: 8px 0 0; font-weight: 700; }
         p { margin: 0; max-width: 320px; color: var(--muted); }
-        .row { display: flex; gap: 10px; margin-top: 12px; }
+        .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
         button { appearance: none; border: 0; border-radius: 14px; padding: 13px 20px; font: 600 16px -apple-system, sans-serif; }
         .primary { background: linear-gradient(135deg, #ff5f6d, #8c5cf5); color: #fff; }
         .secondary { background: var(--button); color: var(--text); }
       </style>
       <div class="screen" role="dialog" aria-label="Unreel">
         <div class="mark">⏸︎</div>
-        <h1>${tr("blockedTitle")}</h1>
-        <p>${tr("blockedText")}</p>
+        <h1>${title}</h1>
+        <p>${text}</p>
         <div class="row">
           <button class="secondary" data-action="back">${tr("back")}</button>
-          <button class="primary" data-action="home">${tr("home")}</button>
+          ${primary}
         </div>
       </div>`;
     root.addEventListener("click", (event) => {
@@ -328,6 +372,9 @@
         else location.assign(platform.homePath || "/");
       } else if (action === "home") {
         location.assign(platform.homePath || "/");
+      } else if (action === "alternative" && alternative) {
+        rememberNoVideo(alternative.id);
+        location.assign(alternative.path);
       }
     });
     document.documentElement.appendChild(host);
@@ -364,9 +411,10 @@
         return;
       }
     }
-    if (rules.blockPages && platform.isBlockedPath(path, rules)) {
+    // A reel opened "without video" stays readable: its videos are covered by the sweep instead.
+    if (rules.blockPages && isBlockedPath(path) && !isNoVideoPage()) {
       if (!document.getElementById(OVERLAY_ID)) bridge.recordBlocked(1);
-      showBlockScreen();
+      showBlockScreen(path);
     } else {
       hideBlockScreen();
     }
@@ -403,9 +451,9 @@
     } catch (_) {
       return;
     }
-    if (!platform.hosts.some((h) => url.hostname === h || url.hostname.endsWith("." + h))) return;
+    if (!hostMatches(url.hostname.toLowerCase(), platform.linkHosts || platform.hosts)) return;
     if (platform.redirect && platform.redirect(url, rules)) return; // Let redirect handle it after navigation.
-    if (!platform.isBlockedPath(url.pathname, rules)) return;
+    if (!isBlockedPath(url.pathname)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     bridge.recordBlocked(1);
@@ -455,9 +503,27 @@
     }
   }
 
+  // Classifies any link independently of the current page (tests and diagnostics):
+  // `{ platform, blocked, alternative }`, or null for sites Unreel doesn't know.
+  function classifyLink(href) {
+    let url;
+    try {
+      url = new URL(href);
+    } catch (_) {
+      return null;
+    }
+    const hostname = url.hostname.toLowerCase();
+    const definition = definitions.find((d) => hostMatches(hostname, d.linkHosts || d.hosts));
+    if (!definition) return null;
+    const blocked = definition.isShortFormPath(url.pathname);
+    const alternative = blocked && definition.alternativeFor ? definition.alternativeFor(url.pathname) : null;
+    return { platform: definition.id, blocked, alternative: alternative ? alternative.path : null };
+  }
+
   async function register(definition) {
+    if (!definitions.includes(definition)) definitions.push(definition);
     const hostname = location.hostname.toLowerCase();
-    if (!definition.hosts.some((h) => hostname === h || hostname.endsWith("." + h))) return;
+    if (!hostMatches(hostname, definition.hosts)) return;
     if (platform) return;
     platform = definition;
 
@@ -473,5 +539,5 @@
     if (fresh) apply(fresh);
   }
 
-  globalThis.Unreel = { register, DEFAULT_RULES };
+  globalThis.Unreel = { register, classifyLink, DEFAULT_RULES };
 })();

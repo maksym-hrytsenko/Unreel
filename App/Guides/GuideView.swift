@@ -4,6 +4,7 @@ import SwiftUI
 enum Guide: String, CaseIterable, Identifiable, Hashable {
     case nativeApps
     case chrome
+    case links
     case redirect
     case screenTime
     case safariExtension
@@ -18,6 +19,7 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .nativeApps: "apps.iphone"
         case .chrome: "globe"
+        case .links: "link"
         case .redirect: "arrow.triangle.branch"
         case .screenTime: "hourglass"
         case .safariExtension: "safari"
@@ -42,6 +44,13 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
             ]
         case .chrome:
             [GuideSection(id: "main", title: nil, steps: steps(count: 4))]
+        case .links:
+            [
+                GuideSection(id: "where", title: L("guide.links.where.title"), steps: steps("where", count: 5), isNumbered: false),
+                GuideSection(id: "blocker", title: L("guide.links.blocker.title"), steps: steps("blocker", count: 3)),
+                GuideSection(id: "share", title: L("guide.links.share.title"), steps: steps("share", count: 3)),
+                GuideSection(id: "screenTime", title: L("guide.links.screenTime.title"), steps: steps("screenTime", count: 3)),
+            ]
         case .redirect:
             [GuideSection(id: "main", title: nil, steps: steps(count: 5))]
         case .screenTime:
@@ -61,7 +70,7 @@ enum Guide: String, CaseIterable, Identifiable, Hashable {
 
     var action: (title: String, url: URL)? {
         switch self {
-        case .safariExtension, .screenTime:
+        case .safariExtension, .screenTime, .links:
             (L("guide.action.settings"), URL(string: UIApplication.openSettingsURLString)!)
         case .redirect:
             (L("guide.action.shortcuts"), URL(string: "shortcuts://")!)

@@ -36,6 +36,29 @@ struct OpenPlatformIntent: AppIntent {
     }
 }
 
+/// Opens a link (e.g. from the Share sheet in Chrome or Messages) in the matching platform view:
+/// reels and Shorts show the block screen, posts and profiles open without Reels. Other sites go to the browser.
+struct OpenLinkIntent: AppIntent {
+    static let title: LocalizedStringResource = "intent.link.title"
+    static let description = IntentDescription("intent.link.description")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "intent.link.url")
+    var url: URL
+
+    init() {}
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("intent.link.summary \(\.$url)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppModel.shared.openLink(url)
+        return .result()
+    }
+}
+
 struct UnreelShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(

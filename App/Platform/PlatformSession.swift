@@ -58,6 +58,12 @@ final class PlatformSession: NSObject {
     @ObservationIgnored private var language: String
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var hasLoaded = false
+    /// Address of the block page being shown; its own load must pass the navigation guard once.
+    @ObservationIgnored private var blockPageURL: URL?
+
+    /// Empty document under a blocked address: `core.js` recognizes the short-form path and draws the
+    /// "Reel blocked" screen with "Back" and "Open post without video", like on any blocked page.
+    private static let blockPageHTML = #"<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>"#
 
     /// Mobile Safari user agent: Google refuses sign-in from the default WKWebView agent.
     private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1"
@@ -184,6 +190,15 @@ final class PlatformSession: NSObject {
         onBlocked?(1)
         blockedNotice = L("platform.blockedToast", platform.shortFormName)
     }
+
+    /// Shows the block screen instead of loading `url`. Deferred: loading inside a policy decision is dropped.
+    /// Not counted here: the filter records the block when it draws the screen.
+    private func showBlockPage(for url: URL) {
+        blockPageURL = url
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.loadHTMLString(Self.blockPageHTML, baseURL: url)
+        }
+    }
 }
 
 // MARK: - WKNavigationDelegate
@@ -195,6 +210,10 @@ extension PlatformSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = navigationAction.request.url else { return .allow }
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        if let pending = blockPageURL, pending == url, isMainFrame {
+            blockPageURL = nil
+            return .allow
+        }
 
         // Never bounce into native apps through custom schemes (instagram://, youtube://, intent://).
         if let scheme = url.scheme?.lowercased(), !["http", "https", "about", "blob", "data"].contains(scheme) {
@@ -208,23 +227,25 @@ extension PlatformSession: WKNavigationDelegate {
             return .cancel
         }
 
-        if let target = Platform.matching(host: url.host) {
+        // Reels and Shorts as full page loads: links opened from other apps, redirects, taps the filter missed.
+        if let target = ShortFormLink.platform(of: url), settings.isFiltering(target) {
             let rules = settings[target]
-            if settings.isFiltering(target), target.isShortFormPath(url.path) {
-                let components = url.pathComponents
-                if target == .youtube, rules.shortsAsRegularVideo, components.count > 2, components[1] == "shorts" {
-                    webView.load(URLRequest(url: URL(string: "https://m.youtube.com/watch?v=\(components[2])")!))
-                    return .cancel
-                }
-                if rules.blockPages {
+            let components = url.pathComponents
+            if target == .youtube, rules.shortsAsRegularVideo, components.count > 2, components[1] == "shorts" {
+                webView.load(URLRequest(url: URL(string: "https://m.youtube.com/watch?v=\(components[2])")!))
+                return .cancel
+            }
+            if rules.blockPages {
+                // A link tapped on a page that is on screen: stay there with a short notice.
+                // Opened from outside, by a redirect or onto an empty view: show the block screen.
+                let tappedOnPage = navigationAction.navigationType == .linkActivated
+                    && webView.url != nil && webView.url?.path != url.path
+                if tappedOnPage {
                     notifyBlocked()
-                    // Nothing on screen yet (e.g. opened from a link): show the platform home instead of a blank page.
-                    // Must be deferred: loading inside the policy decision is dropped.
-                    if webView.url == nil || webView.url?.path == url.path {
-                        DispatchQueue.main.async { [weak self] in self?.reloadHome() }
-                    }
-                    return .cancel
+                } else {
+                    showBlockPage(for: url)
                 }
+                return .cancel
             }
         }
         return Self.allowWithoutAppLink

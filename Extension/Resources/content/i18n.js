@@ -6,6 +6,11 @@
 
   const STRINGS = {
     en: {
+      reelBlockedTitle: "Reel blocked",
+      shortBlockedTitle: "Short blocked",
+      linkBlockedText: "Unreel doesn't show short videos, even from a link. Posts, stories and regular videos work as usual.",
+      openWithoutVideo: "Open post without video",
+      shortBlocked: "🚫 Short blocked",
       blockedTitle: "{name} hidden",
       blockedText: "Unreel blocked this page. Messages, posts and regular videos work as usual.",
       back: "Back",
@@ -17,6 +22,11 @@
       popupHint: "More settings are in the Unreel app.",
     },
     uk: {
+      reelBlockedTitle: "Рілс заблоковано",
+      shortBlockedTitle: "Шортс заблоковано",
+      linkBlockedText: "Unreel не показує короткі відео, навіть відкриті за посиланням. Пости, сторіс і звичайні відео працюють як завжди.",
+      openWithoutVideo: "Відкрити допис без відео",
+      shortBlocked: "🚫 Шортс заблоковано",
       blockedTitle: "{name} приховано",
       blockedText: "Unreel заблокував цю сторінку. Повідомлення, пости й звичайні відео доступні як завжди.",
       back: "Назад",
@@ -28,6 +38,11 @@
       popupHint: "Детальні налаштування є в застосунку Unreel.",
     },
     ru: {
+      reelBlockedTitle: "Рилс заблокирован",
+      shortBlockedTitle: "Шортс заблокирован",
+      linkBlockedText: "Unreel не показывает короткие видео, даже открытые по ссылке. Посты, сторис и обычные видео работают как обычно.",
+      openWithoutVideo: "Открыть пост без видео",
+      shortBlocked: "🚫 Шортс заблокирован",
       blockedTitle: "{name} скрыты",
       blockedText: "Unreel заблокировал эту страницу. Сообщения, посты и обычные видео доступны как обычно.",
       back: "Назад",

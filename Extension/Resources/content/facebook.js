@@ -44,6 +44,13 @@
   ];
   const AD_LABELS = ["sponsored", "реклама", "спонсоровано", "спонсорская реклама"];
   const isMessagePath = (path) => /^\/(messages|t)(\/|$)/i.test(path);
+  // Stories are never filtered: the viewer pages are skipped and the stories tray on the feed is never collapsed.
+  const isStoryPath = (path) => /^\/stories(\/|$)/i.test(path);
+  const STORIES_TRAY = 'a[href*="/stories/"], [aria-label="Stories"], [aria-label="Історії"], [aria-label="Истории"]';
+  const isStoriesUnit = (unit) => !!unit.querySelector(STORIES_TRAY) && !unit.querySelector(REEL_LINK);
+  // Short-form pages; same rules as `ShortFormLink.pathStems` in Swift (see tools/fixtures/links.json).
+  // `/watch/?v=` (long videos and some reels alike), posts, photos and `/share/p|v/` stay open.
+  const SHORT_FORM_PATHS = [/^\/reels?(\/|$)/i, /^\/share\/r(\/|$)/i, /^\/watch\/reels?(\/|$)/i, /^\/[^/]+\/reels?(\/|$)/i];
   const isHomePath = (path) => path === "/" || /^\/home\.php$/i.test(path);
 
   // The mobile feed loads the next page only on scroll. When most posts are collapsed, the page may
@@ -73,7 +80,9 @@
   globalThis.Unreel.register({
     id: "facebook",
     hosts: ["facebook.com", "messenger.com"],
+    linkHosts: ["facebook.com", "fb.com"],
     shortFormName: "Reels",
+    itemKind: "reel",
     homePath: "/",
 
     css(rules, path) {
@@ -86,7 +95,7 @@
           { display: none !important; }
         `);
       }
-      if (rules.hideInFeed && !isMessagePath(path)) {
+      if (rules.hideInFeed && !isMessagePath(path) && !isStoryPath(path)) {
         parts.push(`
           div[role="article"]:has(${REEL_LINK}),
           [data-pagelet^="FeedUnit"]:has(${REEL_LINK}),
@@ -109,6 +118,7 @@
     },
 
     sweep(rules, hide, { collapse }) {
+      if (isStoryPath(location.pathname)) return;
       document.querySelectorAll('h2, h3, h4, span[dir="auto"], [role="heading"]').forEach((heading) => {
         if (heading.children.length > 3) return;
         const text = textOf(heading);
@@ -126,7 +136,7 @@
           if (unit.hasAttribute("data-unreel-collapsed") || unit.querySelector(FEED_UNITS.join(", "))) return;
           const previous = unit.previousElementSibling;
           const afterReelsHeader = previous && previous.hasAttribute("data-unreel-collapsed") && CAROUSEL_TITLES.includes(meaningfulText(previous));
-          if (afterReelsHeader || isViewCounterOnly(unit)) collapse(unit);
+          if ((afterReelsHeader || isViewCounterOnly(unit)) && !isStoriesUnit(unit)) collapse(unit);
         });
       }
 
@@ -175,13 +185,14 @@
           const portrait = (video.videoHeight > video.videoWidth * 1.1) || (rect.width > 0 && rect.height > rect.width * 1.1);
           if (!portrait) return;
           const unit = postOf(video);
-          if (unit) collapse(unit);
+          if (unit && !isStoriesUnit(unit)) collapse(unit);
         });
       }
     },
 
-    isBlockedPath(path) {
-      return /(^|\/)reels?(\/|$)/i.test(path);
+    // No "open without video" view: a reel has no stable post URL on Facebook's mobile site.
+    isShortFormPath(path) {
+      return SHORT_FORM_PATHS.some((pattern) => pattern.test(path));
     },
 
     // No redirect to a chronological feed: m.facebook.com ignores `home.php?sk=h_chr` and rewrites

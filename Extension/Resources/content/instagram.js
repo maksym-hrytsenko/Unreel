@@ -9,6 +9,13 @@
   const SUGGESTED_LABELS = ["suggested", "рекомендовано", "рекомендації", "рекомендации", "рекомендуемое"];
   const MAX_ITEM_DEPTH = 14;
   const isMessagePath = (path) => /^\/direct(\/|$)/i.test(path);
+  // Stories are never filtered (including reels re-shared to a story and stories with a music sticker,
+  // which links to `/reels/audio/…`).
+  const isStoryPath = (path) => /^\/stories(\/|$)/i.test(path);
+  // Short-form pages; same rules as `ShortFormLink.pathStems` in Swift (see tools/fixtures/links.json).
+  const SHORT_FORM_PATHS = [/^\/reels?(\/|$)/i, /^\/share\/reels?(\/|$)/i, /^\/[^/]+\/reels?(\/|$)/i];
+  // `/reel/ID`, `/reels/ID`, `/<user>/reel/ID` → the same media as a regular post page.
+  const REEL_ID_PATH = /^\/(?:([^/]+)\/)?reels?\/([\w-]{5,})(\/|$)/i;
 
   // Labels of recommendation blocks and ads (English / Ukrainian / Russian UI).
   const SUGGESTION_TITLES = [
@@ -40,7 +47,9 @@
   globalThis.Unreel.register({
     id: "instagram",
     hosts: ["instagram.com"],
+    linkHosts: ["instagram.com", "instagr.am"],
     shortFormName: "Reels",
+    itemKind: "reel",
     homePath: "/",
 
     css(rules, path) {
@@ -53,7 +62,7 @@
         `);
       }
       // In Direct, shared reels get a placeholder (see `messages`) instead of disappearing.
-      if (rules.hideInFeed && !isMessagePath(path)) {
+      if (rules.hideInFeed && !isMessagePath(path) && !isStoryPath(path)) {
         parts.push(`
           article:has(${REEL_LINK}), article:has(a[href*="/reels/audio/"]),
           main a[href*="/reel/"],
@@ -79,16 +88,10 @@
       reelSelector: `${REEL_LINK}, a[href*="instagram.com/reel/"]`,
     },
 
-    // Reels re-shared to stories: the story plays the reel and adds a "Watch reel" link.
-    stories: {
-      isStoryPath: (path) => /^\/stories\//i.test(path),
-      reelSelector: REEL_LINK,
-    },
-
     sweep(rules, hide, { coverVideo }) {
-      // Embedded reel players (Direct, stories, profile): the shared one is covered,
-      // the "Suggested" reels Instagram appends below it are removed entirely.
-      if (rules.blockInMessages || rules.hideInFeed) {
+      // Embedded reel players (Direct, profile): the shared one is covered,
+      // the "Suggested" reels Instagram appends below it are removed entirely. Never in stories.
+      if ((rules.blockInMessages || rules.hideInFeed) && !isStoryPath(location.pathname)) {
         document.querySelectorAll("video").forEach((video) => {
           const item = reelItemOf(video);
           if (!item) return;
@@ -116,10 +119,21 @@
       });
     },
 
-    // `/reels/`, `/reel/ID`, `/username/reels/`; Explore grid when `hideExplore`.
-    isBlockedPath(path, rules) {
-      if (/(^|\/)reels?(\/|$)/i.test(path)) return true;
+    // `/reels/`, `/reel/ID`, `/share/reel/…`, `/<user>/reels/`, `/<user>/reel/ID`. Not `/p/`, `/tv/`, stories.
+    isShortFormPath(path) {
+      return SHORT_FORM_PATHS.some((pattern) => pattern.test(path));
+    },
+
+    // Explore grid when `hideExplore`.
+    isExtraBlockedPath(path, rules) {
       return !!(rules && rules.hideExplore && /^\/explore\/?$/i.test(path));
+    },
+
+    // A reel's shortcode also opens its regular post page (`/p/ID/`): caption, likes and comments.
+    alternativeFor(path) {
+      const match = REEL_ID_PATH.exec(path);
+      if (!match || (match[1] || "").toLowerCase() === "share" || match[2].toLowerCase() === "audio") return null;
+      return { id: match[2], path: `/p/${match[2]}/` };
     },
 
     redirect(url, rules) {

@@ -10,8 +10,8 @@ settings:
     DEVELOPMENT_TEAM: Q967A579S2
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "1.3"
+    CURRENT_PROJECT_VERSION: "4"
     TARGETED_DEVICE_FAMILY: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
@@ -47,6 +47,8 @@ targets:
         LSApplicationQueriesSchemes: [shortcuts]
     dependencies:
       - target: UnreelExtension
+        embed: true
+      - target: UnreelContentBlocker
         embed: true
 
   UnreelExtension:
@@ -85,11 +87,35 @@ targets:
           NSExtensionPointIdentifier: com.apple.Safari.web-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SafariWebExtensionHandler
 
+  UnreelContentBlocker:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ContentBlocker/ContentBlockerRequestHandler.swift
+      - path: ContentBlocker/Resources
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maksymhrytsenko.unreel.links
+        CODE_SIGN_ENTITLEMENTS: ContentBlocker/UnreelContentBlocker.entitlements
+    info:
+      path: ContentBlocker/Info.plist
+      properties:
+        CFBundleDisplayName: Unreel Links
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, uk, ru]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.Safari.content-blocker
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentBlockerRequestHandler
+
 schemes:
   Unreel:
     build:
       targets:
         Unreel: all
         UnreelExtension: all
+        UnreelContentBlocker: all
     run:
       config: Debug

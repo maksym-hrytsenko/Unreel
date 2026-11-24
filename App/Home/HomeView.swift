@@ -50,6 +50,7 @@ struct HomeView: View {
                 guideLink(.nativeApps)
                 guideLink(.redirect)
                 guideLink(.chrome)
+                guideLink(.links)
             } header: {
                 Text(L("home.section.tips"))
             }

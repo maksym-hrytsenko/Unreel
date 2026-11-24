@@ -29,6 +29,7 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         case "setSettings":
             if let raw = message["settings"], let settings = FilterSettings.from(jsonObject: raw) {
                 store.saveRespectingLock(settings)
+                SFContentBlockerManager.reloadContentBlocker(withIdentifier: ShortFormLink.contentBlockerIdentifier) { _ in }
             }
             return ["settings": payload()]
         case "recordBlocked":

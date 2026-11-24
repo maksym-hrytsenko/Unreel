@@ -7,7 +7,9 @@
   globalThis.Unreel.register({
     id: "youtube",
     hosts: ["youtube.com"],
+    linkHosts: ["youtube.com", "youtu.be"],
     shortFormName: "Shorts",
+    itemKind: "short",
     homePath: "/",
 
     css(rules) {
@@ -62,9 +64,15 @@
       });
     },
 
-    // `/shorts/ID` and channel tabs like `/@name/shorts`
-    isBlockedPath(path) {
+    // `/shorts/ID` and channel tabs like `/@name/shorts`; same rule as `ShortFormLink.pathStems` in Swift.
+    isShortFormPath(path) {
       return /(^|\/)shorts(\/|$)/i.test(path);
+    },
+
+    // The regular watch page of the same video (description and comments; the player stays covered).
+    alternativeFor(path) {
+      const match = /^\/shorts\/([\w-]{6,})/.exec(path);
+      return match ? { id: match[1], path: `/watch?v=${match[1]}` } : null;
     },
 
     redirect(url, rules) {
